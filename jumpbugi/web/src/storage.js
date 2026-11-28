@@ -74,10 +74,10 @@ export class PlayerStore {
     return { ...result, changed, persistent: this.persistent };
   }
 
-  recordRun({ score, survival_time, death_obstacle = null, max_speed = 1, device_type = 'desktop' } = {}) {
+  recordRun({ score, survival_time, death_obstacle = null, max_speed = 1, device_type = 'desktop', run_id } = {}) {
     if (!Number.isInteger(score) || !validNumber(score) || !validNumber(survival_time) || !validNumber(max_speed)) return null;
     const result = {
-      ...this.identity, run_id: makeId(this.random), score, survival_time,
+      ...this.identity, run_id: run_id ?? makeId(this.random), score, survival_time,
       game_version: GAME_VERSION, played_at: this.now(),
       death_obstacle: typeof death_obstacle === 'string' ? death_obstacle : null,
       max_speed, device_type: device_type === 'mobile' ? 'mobile' : 'desktop',

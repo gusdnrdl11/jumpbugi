@@ -1,0 +1,183 @@
+# PAYG 과금·비용 보호 최종 점검
+
+**2026-11-29 재점검:** 5,000,000,000B 경고·10,000,000,000B 차단을 유지하고 계측 실패/stale 안전 대응을 설치했다. 실제 3회 수집 실패 차단·차단 상태 재부팅·정상 확인 후 명시적 복구를 검증했다. 월 TX 60,734,319B·계측 시차 약 38.6초, 디스크 여유 약 46.57GB를 관측했다. 재부팅 후 IPv4/IPv6 규칙의 저장본 일치·timer 활성·공개 API 제한(5r/s·burst 15, 전체 30r/s·연결 10·본문 4KiB)을 재확인했다. 비밀값 없는 증거는 Git 제외 `output/beta-cost-protection.json`과 [BETA_RELEASE](BETA_RELEASE.md)에 둔다. 새 OCI 자원·예산/Quota/IAM 변경은 없으며, 실제 청구액·무료 적용·Budget/Quota의 계정 상태는 **사용자 콘솔 확인 대기**다.
+
+Budget이 soft limit이며 경보 평가가 24시간 주기라는 [공식 안내](https://docs.oracle.com/en-us/iaas/Content/Billing/Concepts/budgetsoverview.htm), 계정 전체 무료 사용량을 확인해야 하는 [공식 가격표](https://www.oracle.com/cloud/price-list/), [Cost Analysis](https://docs.oracle.com/en-us/iaas/Content/Billing/Concepts/costanalysisoverview.htm)를 다시 확인했다. 이 서버의 낮은 송신량만으로 실제 무료 운영을 확정하지 않는다.
+
+## 2026-11-28 당시 비용 검토 기록
+
+아래는 당시의 미적용·승인 대기 상태를 포함한 검토 기록이다. 이후 적용 결과는 위 11월 29일 기록을 따른다.
+
+검토일: **2026-11-28 KST**. 대상은 Oracle Osaka의 `dev-lab`과 점프부기 프로젝트다. 이 문서는 [배포·운영 기록](CLOUD_DEPLOYMENT.md)의 비용 검증 부분이다. 공개 배포와 운영 보호 설정 변경은 여전히 승인 대기다.
+
+**현재 실제 청구액·계정 전체 무료 사용량·기존 예산/할당량 정책은 직접 조회하지 못했다. 따라서 무료 운영 및 월 청구 0원을 보장하지 않는다.** 공식 정책 검토, 서버 읽기 전용 확인, 조건부 비용 계산, 콘솔에서 남은 확인을 구분한다. 이번 비용 점검에서 새 클라우드 자원 생성·과금 설정 변경·서비스 중단/재시작·운영 데이터 변경은 하지 않는다.
+
+## 1. 검증 상태와 결론
+
+| 항목 | 상태와 판단 |
+| --- | --- |
+| Oracle 최신 공개 정책 | 공식 웹 문서, **2026-11-01 USD 가격표**, **2026-11-05 Service Descriptions**를 직접 열어 검토 |
+| 현재 실제 청구액 / 이번 달 계정 예상액 | **미확인**. 연결된 Oracle 청구 도구/인증을 찾지 못함. 0으로 대체하지 않음 |
+| PAYG 계정 | 사용자 제공 상태. 구독·청구 통화·할인/세금·계약의 실제 계정 적용은 콘솔 확인 필요 |
+| 현재 VM 무료 여부 | IMDS에서 A1 Flex·1 OCPU·6GB·Osaka 확인. 무료 적용/남은 사용량은 계정 측 미확인 |
+| 50GB boot volume 무료 여부 | 홈 리전·전체 boot/block 사용량·무료 적용 표시·성능 설정을 확인해야 확정 가능 |
+| 기존 비용 경보·quota | 이번 작업에서 변경하지 않음. 실제 존재·범위·한도·알림 대상 유지 여부는 계정 접근 없이 검증 불가 |
+| 추가 유료 자원 | 이번 에이전트 작업에서 생성하지 않음. 계정의 다른 리전/compartment 전체 자원은 미조회 |
+| 정상 운영 예상 | 아래 무료 조건이 모두 확인되면 이 기본 구성은 **US$0/월일 수 있음**. 실제 청구액 확인과 구분 |
+| 무료 미적용 기본 구성 예시 | 1 OCPU·6GB A1 + 50GB Balanced의 공시 단가 환산은 **약 US$15.81~16.26/월**, 세금·송신·클라우드 백업·기타 서비스 제외. 비용 상한이 아님 |
+
+운영 서버에서는 기존 SSH 인증만 사용한다. 로컬/서버의 기존 OCI CLI 설정과 연결 도구 존재 여부를 확인했지만 청구 API 인증 연결은 찾지 못했다. 다른 사업자의 결제 도구를 Oracle 청구 조회에 사용하지 않았고, 개인키·암호·DB DSN을 출력하지 않았다. 새 OCI 인증/SDK·유료 관리 서비스를 설치하거나 자원을 만들어 접근을 우회하지 않는다.
+
+## 2. 현재 공식 무료 정책과 유료 단가
+
+### A1 CPU·RAM
+
+[Oracle 가격표](https://www.oracle.com/cloud/price-list/)는 **유료 tenancy의 A1 무료 사용량을 월 3,000 OCPUh·18,000 GBh**로 적고 BM·VM·Container Instances가 공유한다고 명시한다. 반면 현재 [Always Free 안내](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)는 1,500 OCPUh·9,000 GBh와 2 OCPU·12GB를 안내하며 계정 범위의 표현도 다르다. 이 차이를 숨기거나 과거 4 OCPU·24GB를 모든 계정의 보장으로 사용하지 않는다. 실제 PAYG 구독의 A1 SKU 무료 적용은 Billing에서 최종 대조한다.
+
+현재 계획인 1 OCPU·6GB를 30/31일 계속 할당하면 각각 **720/744 OCPUh**, **4,320/4,464 GBh**다. 이 VM 하나의 수량은 두 문서 중 작은 한도에도 들어간다. 하지만 다른 VM·컨테이너·기간 중 삭제한 자원의 누적 소비가 있으면 남은 무료 사용량이 달라진다. CPU 사용률이 낮아도 할당한 CPU·RAM의 실행시간으로 계산하며, 같은 고정 shape의 CPU 부하 증가 자체가 OCPU를 자동 증설하지는 않는다. 계정의 autoscaling 연결 여부는 별도로 확인한다.
+
+A1 일반 단가는 **US$0.01/OCPUh + US$0.0015/GBh**다. [A1 공식 안내](https://www.oracle.com/cloud/compute/arm/), [2026-11-01 가격표 p55](https://www.oracle.com/pl/a/ocom/docs/corporate/pricing/oracle-paas-and-iaas-global-price-list.pdf#page=55)를 근거로 계산한다. ARM64라는 사실만으로 A1 shape나 무료 적용을 판정하지 않는다.
+
+### Boot·Block volume과 백업
+
+공식 Always Free 안내의 무료 볼륨은 **홈 리전의 boot+block 합계 200GB**, 볼륨 백업 **5개**다. PAYG도 해당 무료 자원을 사용할 수 있지만 홈 리전 밖 볼륨은 일반 요금 조건이다. [무료 볼륨 정책](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)
+
+최신 계약 문서는 무료 볼륨 백업에 **최대 5개이면서 총 500GB 이하** 조건도 적고 있다. 계정의 자동 백업 정책·복제/리전 간 복사·총량과 실제 SKU 적용을 확인해야 한다. [Service Descriptions p264](https://www.oracle.com/contracts/docs/paas_iaas_universal_credits_3940775.pdf#page=264)
+
+볼륨 일반 단가는 **용량 US$0.0255/GB·월**, **성능 US$0.0017/VPU·GB·월**이다. Balanced는 10 VPU/GB이며 성능 autotuning 등 다른 설정은 요금에 영향을 줄 수 있다. 무료 성능 범위를 숫자만으로 단정하지 않고 실제 볼륨의 무료 표시·VPU·청구 SKU를 확인한다. boot volume에는 Lower Cost 0 VPU를 적용할 수 없으므로 비용 절감을 이유로 임의 전환하지 않는다. [가격표 p73](https://www.oracle.com/pl/a/ocom/docs/corporate/pricing/oracle-paas-and-iaas-global-price-list.pdf#page=73), [볼륨 성능](https://docs.oracle.com/en-us/iaas/Content/Block/Concepts/blockvolumeperformance.htm)
+
+이전 단계에서 만든 `config.tar.gz`와 `pg_dump`는 **기존 VM 디스크의 일반 파일**이다. 새 OCI Boot Volume Backup·Object Storage bucket을 만든 작업과 다르다. OCI 볼륨 백업은 별도의 과금/무료 조건을 가지며 유료 백업 저장은 Object Storage 사용량으로 계산된다. [Block Volumes FAQ](https://www.oracle.com/cloud/storage/block-volumes/faq/)
+
+### 네트워크 송수신
+
+일반 수신은 무료이며 Osaka에서 발생한 송신은 APAC·Japan·South America 권역의 과금 서비스 B93455에 속한다. 해당 서비스의 월 첫 **10TB 무료**, 초과분은 **US$0.025/GB**다. 무료 수량을 이 VM에 따로 주어진 10TB로 해석하면 안 된다. [네트워크 가격표](https://www.oracle.com/cloud/price-list/), [2026-11-01 단가표 p72](https://www.oracle.com/pl/a/ocom/docs/corporate/pricing/oracle-paas-and-iaas-global-price-list.pdf#page=72)
+
+계약은 관련 권역 데이터센터에서 발생한 해당 서비스의 월간 합계를 계량한다. 인터넷 응답·다운로드·리전 간 전송을 포함하며, 동일 리전 내 전송은 무료다. 계정의 다른 자원이 무료 수량을 먼저 소비할 수도 있다. 서버 vnStat의 한 NIC 송신량은 OCI 청구 집계 전체와 같지 않다. guard의 GB는 10진 bytes 기준이고 계약의 저장/전송 metric 단위도 함께 대조해야 한다. [Service Descriptions p16·p250·p258](https://www.oracle.com/contracts/docs/paas_iaas_universal_credits_3940775.pdf#page=250), [VCN 가격 설명](https://www.oracle.com/cloud/networking/virtual-cloud-network/pricing/)
+
+### 예산·quota가 막는 범위
+
+**Budget은 경보를 위한 soft limit**이다. 초과 과금을 자동 차단하지 않으며 경보 평가는 공식 안내상 24시간 주기다. 소액 경보가 있다는 이유만으로 빠른 송신·잘못 생성한 유료 자원의 비용이 즉시 멈추지 않는다. [Budgets](https://docs.oracle.com/en-us/iaas/Content/Billing/Concepts/budgetsoverview.htm)
+
+Compartment quota는 자원 소비/생성을 제한하는 정책이며 서비스 한도와 다르다. 비용 금액 자체의 상한이나 기존 VM의 송신량 한도로 취급하지 않는다. 필요한 모든 서비스·compartment·리전에 정책이 적용되는지 확인해야 한다. 이번 작업에서는 quota·IAM·예산을 수정하지 않았다. [Quota 개요](https://docs.oracle.com/en-us/iaas/Content/Quotas/Concepts/resourcequotas.htm)
+
+## 3. 월 비용 계산 — 실제 청구액 아님
+
+가정: VM.Standard.A1.Flex 1 OCPU·6GB, 50GB Balanced 10 VPU, 한 달 전체 실행/보관. 공식 USD 공시 단가이며 세금·환율·할인·크레딧·클라우드 백업·송신 초과·다른 자원은 제외한다. 볼륨의 실제 무료/VPU 설정은 계정 측 확인이 필요하다.
+
+| 무료 사용량이 소진되거나 적용되지 않는 경우 | 30일 | 31일 |
+| --- | ---: | ---: |
+| Compute 실행시간 | 720h | 744h |
+| CPU: 시간×1×$0.01 | $7.200 | $7.440 |
+| RAM: 시간×6×$0.0015 | $6.480 | $6.696 |
+| 볼륨 용량: 50×$0.0255/월 | $1.275 | $1.275 |
+| Balanced 성능: 50×10×$0.0017/월 | $0.850 | $0.850 |
+| 기본 합계 | **$15.805** | **$16.261** |
+
+센트로 반올림하면 약 **$15.81 / $16.26**다. 볼륨은 전체 달 보관의 월 단가를 적용한 예시이며 부분 사용은 안분된다. 위 숫자는 **현재 실제 청구액·최대 비용·가입 계약의 확정 견적이 아니다**. [공시 가격표](https://www.oracle.com/cloud/price-list/)
+
+| 상황 | 예상과 한계 |
+| --- | --- |
+| 현재 월간 실제 청구/forecast | **미확인**. OCI 계정의 Cost to Date·Forecast·Invoices를 직접 확인해야 함 |
+| 정상 소규모 베타, 무료 조건 모두 충족 | 해당 기본 Compute/volume/범위 내 네트워크는 $0 가능. 계정 전체 수량·SKU 적용 확인이 전제 |
+| Compute는 무료, 50GB Balanced는 유료 | 볼륨 공시 환산 $2.125/월 + 다른 과금 항목 |
+| Compute·볼륨 모두 무료 미적용 | 위 기본 $15.805~16.261 + 송신/백업/기타 서비스 |
+| 비정상 접근 | 요청/송신·로그·DB 증가, 가용성 저하. 다른 자원과 합산한 무료 송신 초과분에 $0.025/청구 GB 등이 추가될 수 있으며 상한 미보장 |
+
+호스트 TX가 적다는 사실, 오늘 화면이 0이라는 사실만으로 청구 0을 확정하지 않는다. Cost Analysis에는 최대 48시간 지연이 있을 수 있고 forecast는 과거 사용 추세 추정이다. 신규 프로젝트에서는 예측에 필요한 이력이 부족할 수도 있다. 결제 완료·세금/크레딧 포함 금액은 Invoices/Payment History와 대조한다. [Cost Analysis](https://docs.oracle.com/en-us/iaas/Content/Billing/Concepts/costanalysisoverview.htm), [Invoices](https://docs.oracle.com/en-us/iaas/Content/Billing/Concepts/invoices.htm)
+
+## 4. 서버 자체 비용 보호 재점검
+
+**2026-11-28 22:23 KST**에 서버를 읽기 전용으로 재점검했다. [audit_cost_protection.py](../tools/audit_cost_protection.py)의 결과는 Git 제외 `output/cost-protection-audit.json`에, 후속 Monitor 지표 존재 확인은 `output/cost-monitor-audit.json`에 있다. 실제 서비스 중단·재부팅은 승인 범위에 포함되지 않아 실행하지 않았다.
+
+| 요청한 항목 | 직접 확인한 결과 / 검증 경계 |
+| --- | --- |
+| 실제 할당 | IMDSv2의 필요한 필드만 읽어 `VM.Standard.A1.Flex`, `ap-osaka-1`, 1 OCPU·6GB 확인. 전체 메타데이터/OCID/user-data를 출력하지 않음 |
+| 디스크 크기 | OS의 물리 디스크 `sda` **53,687,091,200 bytes = 50GiB**. OCI의 volume 무료/VPU/autotune 상태는 별개로 미조회 |
+| vnStat | 2.12, JSON v2, `enp0s6`, service enabled/active. UTC 2026-11 누적 TX **28,572,778B(약 28.6MB)**, RX **353,498,613B** |
+| 계측 시차 | 마지막 전체 재점검에서 약 **185초**. 앞선 관측은 약 40초였다. 60초 timer 실행과 vnStat 저장 데이터의 갱신은 같은 주기가 아님 |
+| Monitor·Guard | 두 timer enabled/active, `OnBootSec=30s`, `OnUnitActiveSec=60s`, `AccuracySec=1s`. 최근 실행 모두 Result success·exit 0. oneshot service가 다음 실행 전 inactive/dead인 것은 이 구조에서 정상 |
+| Monitor 기록 | systemd 자체 실행 메시지를 제외한 최근 **지표 텍스트 10건**이 journal에 있음. JSON/CSV 파일이라고 기록하지 않음. 22:23 후속 확인에서도 지표 메시지 존재 확인 |
+| 5GB 경고 / 10GB 차단 | **운영 원본 소스의** `5,000,000,000 / 10,000,000,000 bytes` 유지. 모의 5GB에서 WARNING, 모의 10GB에서 latch 생성→`systemctl stop nginx jumpbugi` 순서 확인 |
+| 실제 서비스 중단 | **미실행**. 위 검사는 원본 guard를 가짜 subprocess·Path로 실행한 7개 시나리오이며 live stop 명령 0회. 실제 중단 성공/복구 검증과 구분 |
+| 재부팅 뒤 차단 | `/var/lib/dev-lab-guard`는 root 0700, ext4 루트 디스크에 있음. Nginx·FastAPI에 동일한 `ConditionPathExists=!…/blocked` 존재, 현재 latch 없음. **실제 차단 상태의 재부팅 시험은 미실행** |
+| SSH·PostgreSQL 유지 | 현재 두 서비스 active, SSH socket enabled/active, 운영 DB는 read-only 연결로 **사용자 2명·결과 3건** 확인. 모의 중단 대상에 SSH·PG 없음. 실제 차단 이후 생존은 미시험 |
+| 수집 실패 | 현행 소스에 예외 처리·업데이트 시각·JSON 버전 검사 없음. 모의 vnStat 실패/현재 월 누락은 예외만 내고 stop/latch 없음. 1시간 오래된 측정도 NORMAL. **보완 필요** |
+| 요청 제한 | 현재 Nginx 설정 유효, IP당 **5r/s·burst 15**, IP당 동시 처리 연결 **20**, 본문 **64KiB**. 공개 health에서 TLS 검증 유지한 소량 GET 24개: **200 17개 / 429 7개** 확인 |
+| 동시 접속·분산 부하 | 연결 20 제한은 **설정만 확인**. 실제 장시간 연결/분산 IP/DDoS 시험은 미실행. 요청 제한을 bytes/sec나 계정 비용 상한으로 취급하지 않음 |
+| 디스크 여유·inode | root 총 **50,884,108,288B**, 사용 약 **4.28GB(8.4%)**, 여유 **46,589,980,672B(약 46.59GB)**. inode 여유 **6,238,308 / 6,422,528** |
+| DB·WAL | 앱 DB **7,937,047B(약 7.94MB)**, 클러스터 디렉터리 약 65.1MB, WAL 파일 디렉터리 약 33.6MB. 앱 역할의 WAL 관리 뷰 권한은 추가하지 않고 root 파일 크기로 확인 |
+| 로그·백업 | Nginx 로그 약 9.1KB, PG 로그 약 3.9KB, journal 사용량 약 32MiB. 이전 승인된 로컬 백업 디렉터리 약 24.5KB. 현재 `players/runs` 외 공개 후보 테이블은 운영에 없음 |
+| 디스크 고갈 보호 | Nginx daily·14개·압축, PostgreSQL 로그 weekly·10개·압축 확인. 크기 기준 조기 회전·별도 디스크 임계 경보·DB/백업 저장 한도는 이번에 완료로 확인하지 않음 |
+
+요청 제한 증거는 `output/cost-rate-limit.json`이다. 이 소량 요청 검사는 DB 저장·게임 플레이·서비스 중단을 하지 않았으며 실제 파일 전송 스트레스 테스트와 다르다. 정상 health·제한 응답의 네트워크와 일반 서버 로그는 통상적인 읽기 요청의 부수 효과다.
+
+현재 journal에 별도로 지정한 `SystemMaxUse`·`MaxRetentionSec` 등의 값은 확인되지 않았다. 이는 journal이 무제한이라는 판정이 아니며 systemd 기본 정책과 디스크 여유를 함께 검토해야 한다. [journal 보관 설정](https://www.freedesktop.org/software/systemd/man/latest/journald.conf.html) PostgreSQL의 `logging_collector=off`이므로 `log_rotation_age/size` 값만으로 내장 로그 회전이 작동한다고 판단하지 않는다. 현재 외부 logrotate 규칙과 구분한다. `max_wal_size=1024MB`도 checkpoint 기준의 설정이지 전체 DB·WAL 공간의 절대 상한으로 간주하지 않는다. [PostgreSQL 16 WAL 설정](https://www.postgresql.org/docs/16/runtime-config-wal.html)
+
+이번 관측은 공간의 한 시점 크기다. 월간 증가율·가득 차는 날짜를 산출할 표본이 없으므로 이를 추정하지 않았다. 백업 전 1GB 여유 확인만으로 큰 dump·임시 복구 DB·WAL에 필요한 모든 공간을 예약했다고 볼 수 없다. 기존 결과를 임의 삭제하는 대신 승인된 보관 정책과 외부 사본을 정해야 한다.
+
+재점검 명령은 소스를 SSH stdin으로 전달하며 서버에 감사 도구를 설치하지 않는다.
+
+```powershell
+Get-Content -Raw tools/audit_cost_protection.py | & "$env:WINDIR\System32\OpenSSH\ssh.exe" `
+  -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@140.83.82.104 `
+  'sudo -n /home/ubuntu/projects/jumpbugi/jumpbugi/.venv/bin/python -B -'
+```
+
+### 기존 안전장치로 줄일 수 있는 위험
+
+- Nginx 경로·본문·IP별 요청/동시 접속 제한은 불필요한 API 처리와 응답량을 줄인다. 현재 운영은 health만 공개하며 새 공개 API 제한 후보는 아직 미적용이다.
+- 월 5GB 경고·10GB 차단과 영구 차단 파일은 웹 서비스 송신을 줄이고 systemd를 통한 재시작을 제한한다. quota/예산은 다른 계층에서 신규 자원 실수를 줄이거나 과금 이상을 알린다.
+- loopback DB/API, SSH 공개키, 기존 방화벽은 무단 접근 위험을 줄인다. 이번 비용 점검을 이유로 방화벽이나 Oracle 전용 규칙을 변경하지 않는다.
+
+### 기존 안전장치가 막지 못하는 과금·장애
+
+1. **프로세스 중단은 VM 중지가 아니다.** Nginx/FastAPI가 꺼져도 Compute 할당과 volume 보관 조건은 유지된다. OCI Console/API의 instance STOP과 `systemctl stop`, OS shutdown을 혼동하지 않는다. Standard shape의 OCI STOP과 달리 OS 종료만으로 과금이 중지되지 않는다고 공식 문서는 안내한다. 이번 작업은 인스턴스나 서비스를 중지하지 않았다. [중지된 인스턴스 과금](https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/resource-billing-stopped-instances.htm)
+2. **10GB는 정확한 hard cap이 아니다.** timer 간격, vnStat 저장/계측 지연, 서비스 중단 시간 사이에 송신이 더 발생한다. 측정 누락·카운터 초기화·다른 NIC/리전 자원·월 집계 경계 차이도 고려한다.
+3. **SSH·PostgreSQL·인스턴스는 보존된다.** SSH 파일 전송·운영자 백업 다운로드·다른 프로세스/침해된 프로세스의 송신은 웹 중단 뒤에도 가능하다. 로컬 guard가 계정 전체 네트워크·자원 비용을 제한하지 않는다.
+4. **현재 guard의 계측 오류 대응은 불충분하다.** 개선 후보 코드·정책 검사가 있다는 사실을 운영 적용으로 간주하지 않는다. 실제 단절/재부팅 검사는 별도 승인 후 해야 한다.
+5. **디스크 증가는 자동 비용 차단 대상이 아니다.** 로그·CSV·원본 결과·인덱스·WAL·백업은 50GB를 고갈시킬 수 있다. 고정 볼륨에서 파일이 커지는 것 자체와 볼륨 증설 비용은 다르지만, 공간 부족은 DB 장애·백업 실패·차단 파일 쓰기 실패로 이어질 수 있다. 자동 성능/크기/복제 설정은 콘솔 확인이 필요하다.
+6. **새 서비스·다른 계정 자원·이미 발생한 비용**은 웹 guard로 취소할 수 없다. 예산 지연, quota 미지원 범위·잘못된 scope, IAM 권한 확대·자격 증명 유출도 별도 문제다.
+
+## 5. 사용자가 콘솔에서 직접 확인할 항목
+
+아래는 모두 **미확인 체크**다. 계정 비밀·카드/개인정보·API 키·연결 문자열을 보고서나 Git에 넣지 않는다. 금액·통화·수량·조회 시각·판정만 요약한다.
+
+1. **Tenancy Details / Manage Regions**: home region이 Osaka인지, 현재 구독이 PAYG인지 확인한다. 다른 리전도 선택해 자원을 확인하거나 Tenancy Explorer의 교차 리전 목록을 본다. [리전 보기](https://docs.oracle.com/en-us/iaas/Content/GSG/Concepts/working-with-regions.htm), [자원 찾기](https://docs.oracle.com/en-us/iaas/Content/GSG/Concepts/finding-resources.htm)
+2. **Billing & Cost Management → Cost Analysis**: UTC 기준 `2026-11-01`부터 현재까지, tenancy 전체/모든 compartment·리전으로 조회한다. Service+SKU로 묶어 Cost to Date·통화·forecast·마지막 데이터 시각을 기록하고, project만 필터한 값과 전체를 구분한다. A1 OCPU/Memory·Block Storage/Performance·backup·Zone2 egress·다른 서비스의 실제 비용을 확인한다.
+3. **Billing → Invoices / Payment History**: 발행 금액·납부액·세금·크레딧·미납을 확인한다. Invoice가 없다는 것과 당월 발생 비용이 없다는 것은 다르다. [Payment History](https://docs.oracle.com/en-us/iaas/Content/Billing/Concepts/paymenthistory.htm)
+4. **Compute → Instances**: shape·OCPU·RAM·라이선스·autoscaling 관련 설정과 다른 A1 자원까지 월간 누적 사용량을 확인한다. 삭제한 자원의 이미 사용한 시간도 고려한다.
+5. **Storage → Boot Volumes / Block Volumes**: home region의 할당 용량 합계, 사용 중/분리된 볼륨, 무료 표시, 성능 VPU·autotune·복제와 실제 청구 SKU를 확인한다. `df` 여유 공간만으로 유료/무료를 판정하지 않는다.
+6. **Boot/Block Volume Backups·Backup Policies·Object Storage**: 기존 백업 수·합계 저장량·보존 정책·리전 간 복사·bucket/요청 비용을 확인한다. 이번 로컬 dump 파일과 OCI snapshot을 구분한다.
+7. **Budgets**: 기존 예산의 유효 상태·금액·통화·root/하위 compartment 범위·actual/forecast 조건·알림 수신자·마지막 평가/발송 결과를 확인한다. 경보가 지출을 강제 중단한다고 표시하지 않는다.
+8. **Limits, Quotas and Usage / Quota Policies**: 기존 정책 본문·scope·적용 서비스·OCPU/RAM/볼륨 수량·사용량을 확인한다. 큰 service limit만 있는 상태를 작은 quota로 오해하지 않는다. 변경 전후 증거가 없으므로 현재 유지 여부는 직접 확인해 기록한다.
+9. **전체 자원 및 Audit**: 이 프로젝트 이외 instance·volume·backup·bucket·LB·관리형 서비스·로그 수집의 유료 SKU가 없는지 확인한다. 이번 에이전트의 생성 작업이 없었다는 사실이 tenancy 전체에 유료 자원이 없다는 증거는 아니다.
+
+기록 양식:
+
+```text
+콘솔 확인 시각(KST) / 데이터 기준 시각(UTC):
+구독 종류 / home region:
+Cost to Date(통화 포함) / 월말 forecast / 미표시 사유:
+최근 발행 청구액 / 세금·크레딧·납부 상태:
+A1 누적 OCPUh·GBh / 무료 적용 확인:
+boot+block 총 할당GB / VPU·autotune / 무료 적용:
+OCI 백업 개수·합계GB / 자동 정책·리전 복사:
+권역별 월간 egress / 유료 SKU:
+Budget 범위·조건·알림 정상 여부:
+Quota 정책·scope·실제 사용량:
+다른 리전/compartment 유료 자원:
+확인하지 못한 항목:
+```
+
+## 6. 개선 우선순위 — 변경 미승인·미적용
+
+| 우선순위 | 권장 작업 | 승인·검증 경계 |
+| --- | --- | --- |
+| 공개 전 | guard의 조회 오류·stale·카운터 후퇴·차단 파일 쓰기 실패 대응 보완 | 기존 5GB/10GB와 SSH/DB 생존 유지. 소스·모의 검사 후 별도 승인된 실제 차단/재시작/재부팅 확인 |
+| 공개 전 | 계정 청구·무료 적용·현재 Budget/Quota를 콘솔에서 확인 | 조회만 수행. 예산·quota·IAM 수정은 정확한 변경안으로 사전 승인 |
+| 공개 전 | 준비한 API 제한과 소유권 검사, Nginx 경로 제한의 실제 적용 확인 | 현재 후보를 이미 운영 중인 것으로 표시하지 않음. 앞선 배포 승인 별도 |
+| 운영 전 | 디스크 여유·inode 경보, monitor CSV·Nginx·journal 보관량, DB/WAL·백업 공간 정책 | 로그 정리/행 삭제·한도 변경·새 수집 서비스는 승인 없이 실행하지 않음 |
+| 운영 전 | 정기 dump·독립 복구와 운영자 PC의 비공개 외부 사본 | 기존 무료/로컬 도구 우선. OCI 유료 백업/스토리지 추가 금지, 데이터 삭제 금지 |
+| 운영 중 | 매일 Cost Analysis 지연을 고려한 비용·사용량 대조, 인증서·timer·guard 결과 확인 | 0 표시만으로 검사 종료하지 않음. 가격/무료 정책 변경 시 이 문서 갱신 |
+
+전체 배포/백업 증거는 [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md), 실제 완료 이력은 [CHANGELOG](CHANGELOG.md), 남은 작업은 [TODO](TODO.md), 기술 역할과 실습은 [ARCHITECTURE](ARCHITECTURE.md)·[LEARNING_ROADMAP](LEARNING_ROADMAP.md)을 따른다. 서버/계정 설정 변경 뒤에는 이 검증을 다시 수행한다.

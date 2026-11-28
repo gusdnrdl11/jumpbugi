@@ -1,0 +1,23 @@
+{
+  "fixture_note": "Synthetic values using the vnStat 2.12 / JSON v2 interface, updated timestamp and month fields confirmed by read-only server audit; not a captured traffic log.",
+  "vnstatversion": "2.12",
+  "jsonversion": "2",
+  "interfaces": [
+    {
+      "name": "enp0s6",
+      "alias": "",
+      "created": {"date": {"year": 2026, "month": 11, "day": 1}, "timestamp": 1793491200},
+      "updated": {
+        "date": {"year": 2026, "month": 11, "day": 28},
+        "time": {"hour": 12, "minute": 0},
+        "timestamp": 1795867200
+      },
+      "traffic": {
+        "total": {"rx": 123000, "tx": 4999999999},
+        "month": [
+          {"id": 0, "date": {"year": 2026, "month": 11}, "rx": 123000, "tx": 4999999999}
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+# Review against nginx -T before installation; this is NOT an applied config.
+# Install the zones/log format in the http context (Ubuntu conf.d is included there).
+limit_req_zone $binary_remote_addr zone=jumpbugi_per_ip:2m rate=5r/s;
+limit_req_zone $server_name zone=jumpbugi_total:1m rate=30r/s;
+limit_conn_zone $binary_remote_addr zone=jumpbugi_connections:2m;
+# Deliberately omit query strings, request bodies, Authorization and Referer.
+log_format jumpbugi_api '$remote_addr $time_iso8601 $request_method $uri $status $body_bytes_sent';
+
+server {
+    listen 80;
+    server_name 140.83.82.104;
+    server_tokens off;
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+    location / { return 404; }
+}
+
+server {
+    listen 443 ssl;
+    server_name 140.83.82.104;
+    server_tokens off;
+    # Existing IP certificate and webroot were verified read-only on 2026-11-28.
+    ssl_certificate /etc/letsencrypt/live/140.83.82.104/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/140.83.82.104/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:jumpbugi_tls:1m;
+    ssl_session_timeout 10m;
+
+    access_log /var/log/nginx/jumpbugi-access.log jumpbugi_api;
+    error_log /var/log/nginx/jumpbugi-error.log warn;
+    client_max_body_size 4k;
+    client_body_timeout 10s;
+    client_header_timeout 10s;
+    keepalive_timeout 15s;
+    send_timeout 10s;
+    add_header Cache-Control "no-store" always;
+    add_header X-Content-Type-Options nosniff always;
+    limit_conn jumpbugi_connections 10;
+    limit_conn_status 429;
+    limit_req zone=jumpbugi_per_ip burst=15 nodelay;
+    limit_req zone=jumpbugi_total burst=60 nodelay;
+    limit_req_status 429;
+
+    # Overwrite forwarded client metadata; do not trust browser-supplied XFF.
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_connect_timeout 3s;
+    proxy_read_timeout 10s;
+    proxy_send_timeout 10s;
+    proxy_request_buffering on;
+    proxy_buffering on;
+
+    # OPTIONS goes to FastAPI's exact-Origin CORS middleware.
+    # A return-only if is safe here; unknown methods never reach the app.
+    location = /api/health {
+        if ($request_method !~ ^(GET|OPTIONS)$) { return 405; }
+        proxy_pass http://127.0.0.1:8000;
+    }
+    location = /api/players {
+        if ($request_method !~ ^(POST|OPTIONS)$) { return 405; }
+        proxy_pass http://127.0.0.1:8000;
+    }
+    location = /api/run-start {
+        if ($request_method !~ ^(POST|OPTIONS)$) { return 405; }
+        proxy_pass http://127.0.0.1:8000;
+    }
+    location = /api/runs {
+        if ($request_method !~ ^(GET|POST|OPTIONS)$) { return 405; }
+        proxy_pass http://127.0.0.1:8000;
+    }
+    location = /api/leaderboard {
+        if ($request_method !~ ^(GET|OPTIONS)$) { return 405; }
+        proxy_pass http://127.0.0.1:8000;
+    }
+    # No app docs/OpenAPI/static assets/hidden files or API prefix catch-all.
+    location / { return 404; }
+}

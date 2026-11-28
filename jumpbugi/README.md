@@ -42,10 +42,11 @@ Pygame은 `python -B desktop_prototype/main.py`, `desktop_prototype/` 안에서 
 jumpbugi/
 ├── desktop_prototype/     Pygame 소스 11개, 기존 모듈 경계 유지
 ├── web/                   독립 웹 게임·실행 자산·Node 검사·개발 서버
-├── server/                 로컬 FastAPI·PostgreSQL·실행 도구·API 검사
+├── server/                 FastAPI·PostgreSQL·로컬 도구·공개 배포 후보 설정
 ├── docs/
 │   ├── ARCHITECTURE.md     현재 구조·실행·데이터 흐름
 │   ├── BACKEND.md          로컬 API·DB 실행·스키마·검증·재개 기록
+│   ├── CLOUD_DEPLOYMENT.md Oracle Cloud 점검·공개 전환 후보·운영 절차
 │   ├── CHANGELOG.md        완료 작업·당시 검증 이력
 │   ├── TODO.md             미완료 작업
 │   ├── GAME_IDEA.md        게임 기획·신규 아이디어
@@ -70,6 +71,8 @@ jumpbugi/
 | --- | --- |
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | 디렉터리·주요 함수·호출 관계·데이터 흐름·현재/향후 경계 |
 | [BACKEND](docs/BACKEND.md) | 로컬 FastAPI·PostgreSQL 설치·실행·API 계약·저장 검증·재개 지점 |
+| [CLOUD_DEPLOYMENT](docs/CLOUD_DEPLOYMENT.md) | 실제 서버 점검 결과, 공개 전환의 승인 경계, 보안·백업·복구 절차 |
+| [COST_SECURITY](docs/COST_SECURITY.md) | PAYG 정책·조건부 비용 계산·트래픽 보호의 한계·계정에서 남은 확인 |
 | [CHANGELOG](docs/CHANGELOG.md) | 실제 완료 작업과 날짜별 검증 기록 |
 | [TODO](docs/TODO.md) | 남은 확인·개선·향후 개발 계획 |
 | [GAME_IDEA](docs/GAME_IDEA.md) | 날씨·추가 장소·게임 요소 등 미구현 아이디어 |
@@ -105,9 +108,13 @@ Pygame 기록은 `desktop_prototype.config.HIGH_SCORE_PATH`가 가리키는 `txt
 
 기록판의 닉네임 옆 **변경** 버튼에서 2~12자의 이름을 선택적으로 설정할 수 있습니다. 바꾸지 않으면 자동 생성 이름으로 바로 플레이합니다. 닉네임을 바꿔도 UUID·기존 결과·최고점수는 유지됩니다. 서버 공동 랭킹은 현재 이름을 표시하고 과거 결과는 당시 이름을 보존합니다. **이 브라우저 최고**와 서버 공동 기록은 저장 범위가 다르므로 점수가 다를 수 있습니다. 과거 로컬 기록을 일괄 업로드하지 않습니다.
 
-웹은 GitHub Pages에 배포되어 있습니다(사용자 제공 운영 상태). [배포 워크플로](../.github/workflows/deploy.yml)는 `./jumpbugi/web`을 업로드합니다. 이번 정리는 워크플로·배포 경로·웹 자산을 유지하며, 원격 실행 이력이나 배포 주소를 새로 검증한 결과는 아닙니다.
+웹은 [개인 GitHub Pages](https://gusdnrdl11.github.io/jumpbugi/)에 배포되어 있습니다(2026-11-28 HTTP 200 확인). [배포 워크플로](../.github/workflows/deploy.yml)는 기존 `./jumpbugi/web`을 업로드합니다. 튜터링 Pages 주소는 같은 점검에서 404였으며 클라우드 API 허용 출처에 추가하지 않았습니다.
 
-[server/](server/README.md)는 로컬 FastAPI·PostgreSQL을 구현합니다. Chrome·Edge 등 브라우저의 UUID는 가명 식별자이며 인증된 계정이 아닙니다. 클라우드 운영과 게임 재연산을 통한 점수 위변조 검증은 향후 범위입니다. GitHub Pages는 기본 브라우저 저장 모드를 유지하며 로컬 DB에 자동 접속하지 않습니다.
+[server/](server/README.md)는 로컬 FastAPI·PostgreSQL과 공개 API를 구현합니다. 웹 소스는 위 Pages의 `/jumpbugi/` 경로에서만 `https://140.83.82.104` API를 선택합니다. 공개 모드는 정확한 Origin, 브라우저 Bearer 소유권, 서버 시작 시각과 결과 범위 검사, 요청 제한을 적용합니다. UUID와 Bearer는 브라우저 구분·소유권 확인용이며 실명 계정 인증이나 게임 재연산 검증을 제공하지 않습니다.
+
+2026-11-29 사용자 승인으로 Oracle 공개 API를 별도 릴리스 경로에 적용하고 Nginx의 필요한 5개 API 경로를 개방했습니다. 외부 보안 검사 17개, 실제 PostgreSQL API 27개와 실제 Oracle API를 이용한 Chrome·Edge·모바일 화면 모사 저장 검사가 통과했습니다. 기존 사용자·과거 결과는 보존했습니다. 최종 Pages 파일 반영과 실물 휴대폰·콘솔 확인의 최신 판정은 [학습용 베타 배포 기록](docs/BETA_RELEASE.md), 서버 운영 근거는 [클라우드 배포 안내](docs/CLOUD_DEPLOYMENT.md)를 따릅니다.
+
+[비용·보호 점검](docs/COST_SECURITY.md)은 공식 정책과 서버 상태를 검토한 기록입니다. 기존 5GB 경고·10GB 차단을 유지하고 실제 차단·복구·재부팅 유지 검사를 통과했습니다. 실제 청구액·계정 전체 무료 사용량·예산/할당량 적용은 콘솔 확인이 남아 있으며 월 0원을 보장하지 않습니다. 추가 유료 자원 생성과 과금 보호 완화는 이번 작업 범위에 없습니다.
 
 ## 보존·작업 원칙
 

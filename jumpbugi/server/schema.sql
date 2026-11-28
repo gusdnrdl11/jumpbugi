@@ -23,3 +23,19 @@ CREATE INDEX IF NOT EXISTS runs_player_history
     ON runs (player_id, played_at DESC, run_id);
 CREATE INDEX IF NOT EXISTS runs_player_best
     ON runs (player_id, score DESC, survival_time DESC, played_at, run_id);
+
+-- Additive public-mode ownership. Legacy players intentionally have no row:
+-- a publicly visible UUID is not sufficient proof to claim an existing player.
+CREATE TABLE IF NOT EXISTS player_credentials (
+    player_id UUID PRIMARY KEY REFERENCES players (player_id),
+    token_hash TEXT NOT NULL CHECK (token_hash ~ '^[0-9a-f]{64}$'),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Server time anchors for aggregate plausibility checks, not gameplay replay.
+CREATE TABLE IF NOT EXISTS run_starts (
+    run_id UUID PRIMARY KEY,
+    player_id UUID NOT NULL REFERENCES players (player_id),
+    started_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS run_starts_expiration ON run_starts (started_at);

@@ -1,10 +1,14 @@
 # 점프부기 기술 학습 로드맵
 
-문서 대조일: **2026-11-28**. 현재 `desktop_prototype/`·`web/`·`server/`와 2026-11-27의 닉네임 입력 수정까지를 기준으로 합니다. 이 문서는 학습 순서와 독립 실습의 기준을 정합니다. Python/Pygame의 자세한 해설은 [STUDY_NOTES](STUDY_NOTES.md), 웹의 자세한 해설은 [WEB_STUDY](WEB_STUDY.md), 실제 시스템 관계는 [ARCHITECTURE](ARCHITECTURE.md), 로컬 API·DB 실행은 [BACKEND](BACKEND.md)를 함께 읽습니다. 검증 결과의 실행일과 문서 대조일은 구분합니다.
+최종 배포 상태와 PASS·FAIL·미검증 항목은 [학습용 베타 배포 관리본](BETA_RELEASE.md)에서 확인합니다.
+
+문서 대조일: **2026-11-29**. 현재 게임 소스와 사용자 승인 후 Oracle 운영 보호 적용·실제 차단/복구 검증을 기준으로 합니다. 이 문서는 학습 순서와 독립 실습의 기준을 정합니다. Python/Pygame의 자세한 해설은 [STUDY_NOTES](STUDY_NOTES.md), 웹은 [WEB_STUDY](WEB_STUDY.md), 시스템 관계는 [ARCHITECTURE](ARCHITECTURE.md), 로컬 API·DB는 [BACKEND](BACKEND.md), 운영 절차와 과거 점검 기록은 [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md)를 함께 읽습니다. 구현된 후보·운영 적용·검사 실행 결과를 구분합니다.
 
 ## 적용 상태와 공부하는 방법
 
-현재 적용된 기술은 Python/Pygame, HTML/CSS, JavaScript, 게임 루프·마스크 충돌, 모듈 분리, 파일·브라우저 저장, HTTP/JSON, Git/GitHub와 GitHub Pages 배포입니다. 별도 로컬 서버 모드에는 FastAPI·PostgreSQL·종료 결과 제출·사용자별 최고 기록·재시도도 적용했습니다. **클라우드·Linux 서버 운영, 계정 인증, 점수 위변조 검증과 분석 파이프라인**은 향후 학습 및 개발 대상입니다. Pages 배포는 기존 정적 게임이며 로컬 API·DB를 호스팅하지 않습니다. 구현된 코드의 학습과 실제 실행 검증 결과는 구분하고, 결과는 CHANGELOG의 해당 날짜를 확인합니다.
+현재 적용 기술은 Python/Pygame, HTML/CSS, JavaScript, 게임 루프·마스크 충돌, 모듈 분리, 파일·브라우저 저장, HTTP/JSON, Git/GitHub와 Pages입니다. 로컬 FastAPI·PostgreSQL·종료 결과 제출·공동 기록·재시도도 구현했습니다. 공개 API 소스는 정확한 CORS·브라우저 Bearer 소유권·서버 시작/집계값 검사·요청 제한을 구현했습니다. 2026-11-29에는 사용자 승인으로 기존 Oracle Ubuntu ARM64의 5GB 경고·10GB 차단과 계측 실패 안전 대응을 적용하고 실제 차단·재부팅 유지·명시적 복구, IPv6 기본 DROP·Certbot 갱신 dry-run·새 백업의 복원을 확인했습니다. 트래픽 보호 16개·Node 52개 검사도 PASS입니다. API 공개·Pages 연동·실제 PC/휴대폰 저장·OCI 콘솔의 최종 확인은 [BETA_RELEASE](BETA_RELEASE.md)를 따릅니다. Pages는 정적 파일만 호스팅하고 별도 API·DB의 책임과 구분합니다.
+
+이번 목표는 **개발 범위를 확대하지 않는 학습용 베타테스트 배포**입니다. 기본적인 API 악용 방지·데이터 보호·수집 목적과 항목 안내를 포함하며 계정 시스템·완전한 위변조 방지·게임 재연산·서버 이중화·분석 서비스 추가는 제외합니다. 추가 유료 자원 생성과 기존 비용 보호 완화도 하지 않습니다. 아래 계정·분석 등 독립 실습 과제는 향후 학습 자료이며 이번 배포 구현 목록이 아닙니다. 사용자가 최종 승인과 진행을 요청했으며, 실제 Git Push·공개 반영 여부와 남은 미검증은 BETA_RELEASE에서 확인합니다.
 
 각 단계는 **읽기 → 값과 결과 예측 → 독립 실습 → 기존 코드와 비교 → 자기 말로 설명**하는 순서로 진행합니다. 통과 기준을 충족하면 다음 단계로 넘어가고, 필요한 개념은 다시 돌아와 공부합니다. Git으로 변경을 확인하는 습관과 민감정보·입력값·실제 기록을 보호하는 원칙은 모든 단계에 적용합니다.
 
@@ -25,9 +29,9 @@ flowchart TD
     HTTP --> API[8. FastAPI: 로컬 적용]
     API --> SQL[9. SQL과 PostgreSQL: 로컬 적용]
     SQL --> Integration[10. 프런트엔드와 백엔드 연동: 로컬 적용]
-    Integration --> Operations[11. Linux와 클라우드 서버: 향후]
-    Operations --> Security[12. 데이터 검증과 보안 심화: 향후]
-    Security --> Analysis[13. 로컬 결과 수집과 향후 분석]
+    Integration --> Operations[11. Linux와 클라우드: 운영 보호 적용·베타 검증]
+    Operations --> Security[12. 기본 API 방어와 검증 한계]
+    Security --> Analysis[13. 결과 수집과 별도 분석 학습]
 ```
 
 보안 기본은 1단계부터 적용하고 12단계에서 서버의 신뢰 경계를 다룹니다. HTML/CSS를 이미 알고 있다면 웹 학습을 먼저 시작할 수 있지만, 두 게임의 규칙을 비교하기 전에는 3·4단계의 시간·상태·의존 관계를 확인합니다.
@@ -105,7 +109,7 @@ flowchart TD
 | 선행 지식 | 5단계, 조건문·반복문·함수·객체의 기본 개념. |
 | 핵심 개념 | ES 모듈, 객체/배열, 클래스, 이벤트 콜백과 전파·기본 동작·IME 조합, `requestAnimationFrame`, 비동기 함수, Promise, DOM 갱신, localStorage. |
 | 관련 파일·함수 | [app.js](../web/src/app.js)의 `load/start/jump/frame/draw/finishRun/canEditNickname/editNickname/saveNickname`, [engine.js](../web/src/engine.js)의 `GameEngine.jump/update`, [storage.js](../web/src/storage.js)의 `PlayerStore.recordRun/leaderboard/setNickname`. |
-| 실제 적용 방식·상태 | app이 자산·입력·화면 단계와 저장 연결을 맡고 engine이 게임 규칙을 계산한다. 게임오버 결과는 한 판에 한 번 PlayerStore에 전달되며 선택한 로컬 서버 모드만 api.js 전송을 추가한다. Python 게임을 브라우저에서 직접 실행하는 구조가 아니다. |
+| 실제 적용 방식·상태 | app은 자산·입력·화면·저장 연결, engine은 게임 규칙을 맡는다. 게임오버는 한 번 PlayerStore에 저장하며 선택된 로컬 모드·공개 후보만 api.js 전송을 추가한다. Python 게임을 브라우저에서 직접 실행하지 않는다. |
 | 권장 분석 순서 | WEB_STUDY의 작은 문법 사전 → `load` → 시작/키 입력 → `GameEngine.jump` → `frame/update/draw` → `finishRun/recordRun`. 이어 닉네임 폼의 상태·초점 → `keydown` 전파 차단/IME → 저장·취소를 추적한다. |
 | 독립 실습 과제 | 별도 ES 모듈 두 개로 입력 카운터와 메모리 기록판을 만들고 이벤트 한 번에 기록 하나가 생기는지 확인한다. |
 | 학습 완료 판단 기준 | Space 입력부터 착지까지의 함수·변수 변화와 게임오버 저장 경로를 코드 없이 설명하고, 비동기 자산 준비가 끝나야 하는 이유를 말한다. 닉네임 편집의 Space·Enter·Esc·IME Enter가 게임 입력과 분리되는 이유도 구분한다. |
@@ -118,12 +122,12 @@ flowchart TD
 | 선행 지식 | 6단계, URL, 객체/배열, 비동기 처리, 직렬화의 기초. |
 | 핵심 개념 | 요청/응답, 메서드, 상태 코드, 헤더, 출처, JSON 파싱/직렬화, 네트워크 실패와 데이터 형식 오류의 차이. |
 | 관련 파일·함수 | [serve.py](../web/serve.py)의 `WebHandler`, [app.js](../web/src/app.js)의 `load`, [storage.js](../web/src/storage.js)의 `PlayerStore.read/write`, [api.js](../web/src/api.js)의 `LocalServerSync.request`, [main.py](../server/main.py)의 API 응답. |
-| 실제 적용 방식·상태 | HTTP로 정적 manifest·PNG를 읽으며 서버 모드에서는 같은 출처에 JSON 결과를 POST하고 공동 기록을 GET한다. 정적 모드에서는 API 요청을 하지 않는다. |
+| 실제 적용 방식·상태 | HTTP로 manifest·PNG를 읽고 서버 모드는 JSON 결과를 POST·공동 기록을 GET한다. 로컬은 같은 출처, 공개 후보는 개인 Pages와 Oracle HTTPS의 다른 출처를 정확한 CORS로 연결한다. 일반 정적 모드는 API 요청을 하지 않는다. |
 | 권장 분석 순서 | serve의 제공 루트 → `load`의 manifest 응답 → PlayerStore JSON 처리 → `LocalServerSync.request` → API 상태 코드·타임아웃 처리. |
 | 독립 실습 과제 | 별도 정적 서버에서 작은 JSON을 읽고 정상 응답·없는 파일·잘못된 JSON을 구분해 표시한다. 외부 서비스나 API 키는 사용하지 않는다. |
 | 학습 완료 판단 기준 | HTTP 성공과 JSON 형식 성공을 구분하며, 로컬 저장·정적 JSON 다운로드·서버 점수 제출을 서로 다른 동작으로 설명한다. |
 
-## 8. FastAPI — 로컬 적용
+## 8. FastAPI — 로컬 적용·공개 API 후보
 
 | 항목 | 학습 내용 |
 | --- | --- |
@@ -131,7 +135,7 @@ flowchart TD
 | 선행 지식 | Python 함수·타입 표현, 7단계의 HTTP/JSON, 예외와 입력값 검증. |
 | 핵심 개념 | 라우트, 요청/응답 모델, 필수 필드, 상태 코드, 오류 응답, 의존성, API 자동 문서. |
 | 관련 파일·함수 | [main.py](../server/main.py)의 `create_app`, `PlayerInput/RunInput`, `register_player/record_run/list_runs/leaderboard/health`, [local.py](../server/local.py)의 `main`, [API 통합 검사](../server/tests/test_api.py). |
-| 실제 적용 방식·상태 | 로컬 FastAPI가 같은 출처의 정적 게임·등록·결과 저장/조회·랭킹을 제공한다. `web/serve.py`는 별도 정적 서버다. 클라우드·인증·점수 진위 검증은 아직 없다. |
+| 실제 적용 방식·상태 | 로컬 FastAPI는 정적 게임·등록·결과 저장/조회·랭킹을 제공한다. 공개 모드는 정적 제공·API 문서를 끄고 소유권·CORS·시작/결과 검사·요청 제한을 적용한다. 실제 공개 경로의 최종 적용·검증 상태는 BETA_RELEASE를 따르며 `web/serve.py`는 별도 정적 개발 서버다. |
 | 권장 분석 순서 | 현재 결과 필드 → `create_app`와 라우트 → 입력 모델 → DB 연결/lifespan → 오류 응답 → 실제 PG 통합 검사의 성공·실패 사례. |
 | 독립 실습 과제 | study의 별도 앱에서 메모리에 합성 점수 하나를 받거나 조회하는 API를 만들고 필드 누락·음수·잘못된 타입 응답을 비교한다. 기존 게임·DB에는 연결하지 않는다. |
 | 학습 완료 판단 기준 | 요청 모델과 점수 진위 검증을 구분하고 201·200·404·409·422·503의 발생 조건과 요청별 저장 트랜잭션을 설명한다. |
@@ -144,47 +148,49 @@ flowchart TD
 | 선행 지식 | 표·행·열, 8단계의 데이터 필드/검증, 저장과 조회의 구분. |
 | 핵심 개념 | 기본키/외래키, 제약조건, SELECT/INSERT, JOIN, GROUP BY, 정렬, 인덱스, 트랜잭션, 연결 정보 관리. |
 | 관련 파일·함수 | [schema.sql](../server/schema.sql)의 `players/runs`·제약·인덱스, [main.py](../server/main.py)의 `database/record_run/leaderboard`, [local.py](../server/local.py)의 `setup/connection_info`. |
-| 실제 적용 방식·상태 | 로컬 PostgreSQL에 UUID 사용자와 완료 결과를 저장하고 SQL로 사용자별 최고 결과를 조회한다. 공동 기록은 players의 현재 이름을 JOIN하고 과거 결과는 runs의 당시 이름을 보존한다. Pygame TXT·브라우저 결과와 별개이며 초기화 SQL은 마이그레이션 체계가 아니다. |
+| 실제 적용 방식·상태 | 로컬 PostgreSQL에 사용자·완료 결과를 저장하고 최고 결과를 SQL로 조회한다. Oracle 내부 PostgreSQL도 실행 중이며 2026-11-29 새 백업의 임시 DB 복원 검증을 통과했다. 현재 players 이름·과거 runs 이름을 구분하고 기존 UUID·기록을 유지한다. 공개 모드는 자격 해시·서버 시작 테이블을 추가 생성하며 일반 마이그레이션 체계는 없다. 공개 API와 실제 플레이 저장의 최종 검증 상태는 BETA_RELEASE를 따른다. |
 | 권장 분석 순서 | 웹 결과 객체 → schema의 키·제약 → INSERT/중복 처리 → 개인 기록 SELECT → 사용자별 최고 결과 SQL → 인덱스·트랜잭션 → 임시 스키마 검사. |
 | 독립 실습 과제 | 별도 실습 DB에 합성 플레이어·결과를 넣고 최고점수·평균 생존시간을 조회한다. 중복 키와 존재하지 않는 플레이어 참조를 시도해 제약을 관찰한다. |
 | 학습 완료 판단 기준 | 같은 결과를 중복 저장하지 않을 기준과 키 관계를 설명하고, 요구한 랭킹/집계를 SQL로 작성하며 접속 비밀번호를 저장소에 남기지 않는다. |
 
-## 10. 프런트엔드와 백엔드 연동 — 로컬 적용
+## 10. 프런트엔드와 백엔드 연동 — 로컬 적용·공개 후보
 
 | 항목 | 학습 내용 |
 | --- | --- |
 | 학습 목적 | 로컬 한 판 결과를 서버와 주고받는 흐름과 실패 시 동작을 설계한다. |
 | 선행 지식 | 6~9단계, 비동기 처리, 서버 입력 검증, 데이터 저장/조회. |
 | 핵심 개념 | API 계약, 제출/조회, 로딩/실패 UI, 출처와 CORS, 중복 요청, 재시도, 버전, 로컬 기록과 서버 기록의 구분. |
-| 관련 파일·함수 | [app.js](../web/src/app.js)의 `finishRun/renderLeaderboard`, [storage.js](../web/src/storage.js)의 `PlayerStore.setNickname`, [api.js](../web/src/api.js)의 `isLocalServerMode`와 `LocalServerSync.submit/retry/flush/request/syncIdentity/registerIdentity`, [main.py](../server/main.py), [브라우저 검증 도구](../tools/verify_local_backend.mjs). |
-| 실제 적용 방식·상태 | 기본 모드는 로컬 결과만 저장한다. loopback의 `?server=1`은 로컬 결과 → 미전송 대기열 → 같은 출처 API → PG → 공동 기록 조회를 추가한다. 실패 시 로컬 저장과 재시도를 유지한다. |
+| 관련 파일·함수 | [app.js](../web/src/app.js)의 시작/재시작·`finishRun/renderLeaderboard`, [storage.js](../web/src/storage.js)의 `PlayerStore`, [api.js](../web/src/api.js)의 `serverConfiguration`·`LocalServerSync.beginRun/submit/retry/flush/request`, [main.py](../server/main.py), [브라우저 검증 도구](../tools/verify_local_backend.mjs). |
+| 실제 적용 방식·상태 | 일반 정적 실행은 브라우저 저장, loopback `?server=1`은 같은 출처 API·PG를 사용한다. 공개 모드는 정확한 개인 Pages 출처의 `/jumpbugi/`에서 Oracle HTTPS API를 선택하고 플레이 전 같은 run_id의 시작을 요청한다. 모드별 대기열·Bearer를 구분하며 실패한 결과와 원래 이름·ID를 보존한다. 실제 Pages 연동·PC/실물 휴대폰 저장의 최종 검증 상태는 BETA_RELEASE를 따른다. |
 | 권장 분석 순서 | `finishRun/recordRun` → 모드 판별 → 대기열 저장 → `retry/flush` → API 중복 처리 → 공동 기록 DOM. 이어 `canEditNickname/editNickname/saveNickname`의 상태·입력 제한 → `setNickname`의 같은 identity 객체·UUID 유지 → `syncIdentity/registerIdentity`의 최신 이름 확인 → 과거 이름 대기열·실패·시간 초과·재접속을 추적한다. |
 | 독립 실습 과제 | 별도 웹 페이지와 실습 API로 합성 결과를 제출·조회한다. 서버 중단·같은 요청 재전송·검증 실패를 관찰하고 각 기대 동작을 적는다. |
 | 학습 완료 판단 기준 | 브라우저·API·DB 순서도를 그리고 성공/실패/중복 상황을 재현하며, 브라우저 ID를 인증된 사용자로 취급하지 않는다. |
 
-## 11. Linux 및 클라우드 서버 — 향후 서버 운영
+## 11. Linux 및 클라우드 서버 — 운영 보호 적용·베타 검증
 
 | 항목 | 학습 내용 |
 | --- | --- |
 | 학습 목적 | 정적 배포와 API/DB 서버 운영의 차이를 이해하고 작은 서비스를 실행·관찰한다. |
 | 선행 지식 | 1단계의 Git/Actions, 7~10단계, 터미널·프로세스·파일 경로 기초. |
 | 핵심 개념 | 사용자/권한, 프로세스, 포트, 환경변수, 로그, 서비스 재시작, HTTPS, 프록시, 방화벽, 백업과 복원. |
-| 관련 파일·함수 | 현재 비교 자료는 [deploy.yml](../../.github/workflows/deploy.yml), [local.py](../server/local.py)의 Windows DB 준비·`run` 실행, [server README](../server/README.md). 현재 Linux API 서비스·클라우드 DB 운영 설정은 없다. |
-| 실제 적용 방식·상태 | Pages 정적 배포와 Windows loopback API·DB 실행은 현재 적용했다. FastAPI·PostgreSQL의 Linux/클라우드 운영은 향후 단계이며 플랫폼·도메인·서비스 구성을 확정하지 않았다. |
+| 관련 파일·함수 | [deploy.yml](../../.github/workflows/deploy.yml), [local.py](../server/local.py), [운영 후보](../server/ops/README.md), [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md)의 운영 절차, [COST_SECURITY](COST_SECURITY.md)의 PAYG 정책·조건부 계산·계측·계정 확인 경계. |
+| 실제 적용 방식·상태 | Pages·로컬 개발환경과 기존 Oracle Osaka Ubuntu ARM64 서버가 있다. 2026-11-29 승인 후 실제 계측 오류 `[1, 2, 3]`의 공개 서비스 차단, SSH·PG 생존, 재부팅 후 동일 latch·시작 거부, 정상 계측 확인 후 명시적 복구를 검증했다. IPv4 기존 규칙 유지·IPv6 기본 DROP 영구 파일 적용과 Certbot 갱신 모의 성공도 확인했다. API·Pages 공개 연동과 계정 콘솔 확인은 최종 관리본을 따른다. 신규 도메인·유료 자원은 만들지 않는다. |
 | 권장 분석 순서 | Pages 산출물과 경로 → 로컬 정적 서버 → 실습 API 프로세스/포트 → Linux 파일 권한·환경변수·로그 → 종료/재시작 → 배포·복구 계획. |
-| 독립 실습 과제 | 로컬 Linux VM 등 별도 환경에서 실습 정적 서버/API를 실행하고 프로세스·포트·로그를 확인한 뒤 정상 종료·재시작한다. 유료 인프라 생성이나 공개 배포는 별도 결정한다. |
+| 독립 실습 과제 | 별도 로컬 Linux 환경에서 프로세스·포트·서비스·로그를 확인하고 합성 DB의 백업을 별도 DB로 복원한다. 운영 서버의 재시작·방화벽·DB 변경·실제 차단은 학습 실습으로 임의 수행하지 않는다. |
 | 학습 완료 판단 기준 | 정적 파일과 실행 중인 API의 책임을 구분하고, 오류 로그를 찾으며, 비밀값 주입·종료·재시작·데이터 복구 절차를 설명한다. |
 
-## 12. 데이터 검증 및 보안 — 현재 형식 검증과 향후 신뢰 검증
+비용 학습에서는 프로비저닝량·실행시간과 CPU 활용률, 공시 가격·무료 조건과 실제 청구액, 예산 경보·quota·웹 차단과 지출 상한을 구분합니다. 공식 정책·서버 검토가 완료되어도 계정 전체 사용량과 청구·경보의 실제 적용은 사용자 OCI 콘솔에서 별도 확인해야 합니다. 2026-11-29 진행 승인에도 추가 유료 자원 생성·기존 비용 보호 완화는 포함되지 않습니다.
+
+## 12. 데이터 검증 및 보안 — 공개 방어 후보와 향후 플레이 증거 검증
 
 | 항목 | 학습 내용 |
 | --- | --- |
 | 학습 목적 | 데이터 형식 검증과 점수의 진위 확인을 구분하고 서버의 신뢰 경계를 설계한다. |
 | 선행 지식 | 모든 단계의 민감정보 보호 원칙, 7~10단계, 게임의 점수·시간·상태 규칙. |
 | 핵심 개념 | 타입/범위/필수값 검증, 클라이언트 변경 가능성, 인증/인가, 입력 크기·빈도 제한, 중복/재전송, 로그·개인정보 최소화, 서버 검증의 한계. |
-| 관련 파일·함수 | [storage.js](../web/src/storage.js)의 `validateNickname/validIdentity/validResult`, [main.py](../server/main.py)의 `InputModel/PlayerInput/RunInput/record_run`, [schema.sql](../server/schema.sql)의 제약, [API 검사](../server/tests/test_api.py), [engine.js](../web/src/engine.js)의 득점 처리. |
-| 실제 적용 방식·상태 | 브라우저·Pydantic·DB가 타입/범위를 검사하고 같은 run_id의 중복·충돌을 처리한다. 현재 이름은 2~12자, 과거 결과 이름은 1~40자로 구분한다. 이는 인증·인가나 점수 위변조 검증이 아니며 클라이언트 요약을 저장한다. |
-| 권장 분석 순서 | 득점 생성 위치 → 브라우저 형식 → RunInput 검증 → DB 제약 → 동일/다른 내용 재전송 → 사용자가 바꿀 수 있는 값과 검증 한계. |
+| 관련 파일·함수 | [storage.js](../web/src/storage.js)의 입력 검증, [main.py](../server/main.py)의 `PublicBoundary/public_origins/validate_public_run`와 입력 모델·소유권 검사, [schema.sql](../server/schema.sql), [공개 API 검사](../server/tests/test_public_api.py), [engine.js](../web/src/engine.js)의 득점·속도. |
+| 실제 적용 방식·상태 | 기존 타입·범위·중복 검증에 공개 모드의 정확한 Origin, Bearer 해시 소유권, 입력 크기·요청 빈도, 서버 시각·집계값 검사를 추가했다. 기존 무자격 UUID의 임의 등록을 막고 과거 이름·기록을 보존한다. 실제 공개 경로의 최종 보안 검증은 BETA_RELEASE를 따른다. 계정 인증·완전한 봇 판정·게임 재연산은 이번 베타에 추가하지 않는다. |
+| 권장 분석 순서 | 득점 생성 → 타입·DB 제약 → 정확한 Origin과 CORS의 한계 → UUID와 Bearer의 차이 → 서버 시작 시각과 결과 일관성 → 요청 제한 → 중복 재시도 → 여전히 조작할 수 있는 값. |
 | 독립 실습 과제 | 가짜 저장소와 실습 API에 음수·매우 큰 값·필드 누락·중복 run_id를 넣어 형식/정책/게임 증거 검증을 구분하는 표를 만든다. 실제 브라우저 기록은 수정하지 않는다. |
 | 학습 완료 판단 기준 | UUID·닉네임·정상 JSON만으로 신뢰할 수 없는 이유를 설명하고, 서버가 거절할 조건과 아직 판단할 수 없는 조작을 구분한다. |
 
@@ -196,9 +202,9 @@ flowchart TD
 | 선행 지식 | 현재 기록 필드, 9단계의 SQL 집계, 12단계의 검증·개인정보 원칙, 평균/분포/표본의 기초. |
 | 핵심 개념 | 수집 목적, 데이터 사전, 버전/시각/단위, 누락·중복, 표본 편향, 집계·분포, 보존/삭제 범위, 재현 가능한 분석. |
 | 관련 파일·함수 | [app.js](../web/src/app.js)의 `finishRun`, [api.js](../web/src/api.js)의 제출, [schema.sql](../server/schema.sql)의 `runs`, [main.py](../server/main.py)의 조회, [GAME_IDEA의 분석 확장](GAME_IDEA.md#7-데이터-분석-확장), [DIFFICULTY_REPORT.json](DIFFICULTY_REPORT.json). |
-| 실제 적용 방식·상태 | 서버 모드만 완료한 판의 요약을 로컬 PG에 저장한다. 공개 사용자 수집·분석 파이프라인은 없다. 난이도 보고서는 자동 입력 검사 자료이며, 아이디어의 season/weather/location 등은 현재 저장 필드가 아니다. |
+| 실제 적용 방식·상태 | 서버 모드는 완료한 판의 요약을 PG에 저장하며 공개 베타의 수집 안내·실제 저장 검증 상태는 BETA_RELEASE를 따른다. Pandas·SQL·Power BI 분석 파이프라인은 없으며 이번 베타에 분석 서비스를 추가하지 않는다. 난이도 보고서는 자동 입력 검사 자료이며 아이디어의 season/weather/location 등은 현재 저장 필드가 아니다. |
 | 권장 분석 순서 | 개선 질문 하나 → 현재 결과 필드 확인 → 필요한 값/단위/수집 여부 표 → 합성 데이터 정제 → SQL/간단한 분석 → 해석의 한계. |
-| 독립 실습 과제 | 합성 JSON/CSV로 점수·생존시간 분포와 장애물별 결과를 집계한다. 중복·누락·게임 버전 차이가 결과에 주는 영향을 비교한다. |
+| 독립 실습 과제 | 합성 JSON/CSV를 Pandas로 정제하고 SQL로 점수·생존시간·장애물별 결과를 집계한 뒤 Power BI로 표시한다. 중복·누락·버전·검증 한계가 해석에 주는 영향을 비교하고 운영 DB 접속 비밀값을 보고서에 넣지 않는다. |
 | 학습 완료 판단 기준 | 분석 질문에 필요한 최소 필드를 설명하고, 자동 검사/합성 데이터/실제 사용자 데이터를 구분하며, 표본만으로 전체 난이도를 단정하지 않는다. |
 
 ## 학습 기록과 다음 개발 단계
@@ -215,4 +221,4 @@ flowchart TD
 완료 기준 충족 여부와 근거:
 ```
 
-현재 로컬 백엔드는 BACKEND·ARCHITECTURE·server README에서 설명합니다. 공개 API·DB 변경 관리·보안·클라우드 운영의 범위가 정해질 때 필요한 API·DATABASE·SECURITY·DEPLOYMENT 문서를 추가합니다. 학습을 위한 독립 실습, 현재 제품에 반영된 코드와 실제 실행 검증은 각각 구분해 기록합니다.
+로컬 백엔드는 BACKEND·ARCHITECTURE·server README, 운영 절차·과거 점검은 CLOUD_DEPLOYMENT, 이번 배포의 최종 판단과 남은 필수 검증은 BETA_RELEASE에서 관리합니다. 학습용 독립 실습, 구현된 후보 코드, 실제 운영 적용과 실행 검증은 각각 구분해 기록합니다.

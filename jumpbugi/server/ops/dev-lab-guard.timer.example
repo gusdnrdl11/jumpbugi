@@ -1,0 +1,11 @@
+[Unit]
+Description=Check public network traffic every 60 seconds
+
+[Timer]
+OnBootSec=60s
+OnUnitActiveSec=60s
+AccuracySec=1s
+Unit=dev-lab-guard.service
+
+[Install]
+WantedBy=timers.target

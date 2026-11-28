@@ -1,0 +1,84 @@
+# 클라우드 운영 설정과 검증
+
+최종 배포 상태와 PASS·FAIL·미검증 항목은 [학습용 베타 배포 관리본](../../docs/BETA_RELEASE.md)에서 확인한다. 운영 절차·과거 점검 근거는 [클라우드 배포 문서](../../docs/CLOUD_DEPLOYMENT.md)에 둔다.
+
+이 폴더는 운영 설정 템플릿과 검사 도구를 보관한다. 2026-11-29 사용자 승인으로 아래 트래픽 보호·실패 handler·guarded Certbot hook과 IPv6 보호를 기존 서버에 적용하고 실제 동작을 검증했다. 파일의 존재만으로 나머지 템플릿까지 설치됐다고 해석하지 않는다. 기존 보호 장치를 삭제·약화하거나 확인되지 않은 설정으로 덮어쓰지 않는다.
+
+이번 목표는 개발 범위를 확대하지 않는 학습용 베타 배포다. 기본 API 악용 방지·데이터 보호를 적용하되 계정 시스템·완전한 위변조 방지·서버 이중화·분석 서비스를 추가하지 않는다. 추가 유료 자원 생성과 기존 비용 보호 완화는 금지한다. 사용자가 최종 승인과 진행을 요청했으며 실제 Git Push·공개 반영 결과와 미검증 항목은 BETA_RELEASE에 기록한다.
+
+[PAYG 비용·보호 점검](../../docs/COST_SECURITY.md)은 공식 정책과 서버 계측 검토를 실제 계정 청구·무료 사용량·예산/할당량 확인과 구분한다. 직접 확인하지 못한 계정 항목은 사용자 OCI 콘솔 확인으로 남긴다. 웹 서비스만 멈추는 guard는 VM·볼륨·다른 자원의 과금을 제한하지 않는다.
+
+## 2026-11-29 실제 운영 보호 검증
+
+- 기존 5,000,000,000B 경고·10,000,000,000B 차단과 기존 latch 경로를 유지했다. 실제 설치 경로는 `/usr/local/sbin/dev-lab-guard.py`이며 unit 템플릿의 실행 경로는 설치 시 기존 경로에 맞췄다.
+- 임시 `/run` 실행 설정에서만 존재하지 않는 인터페이스를 지정해 오류 `[1, 2, 3]`을 누적했다. 세 번째에 Nginx·jumpbugi가 중단되고 SSH·PostgreSQL은 active였다. 해당 설정을 제거했고 vnStat DB·월 사용량은 바꾸지 않았다.
+- 실제 재부팅의 boot ID 변경과 같은 latch SHA-256, 두 공개 서비스의 start 거부, 차단 중 guarded hook exit 0을 확인했다. 정상 계측 59,908,837B·한도 미만을 확인한 뒤 해당 시험 차단만 명시적으로 해제해 서비스·타이머를 복구했다.
+- 기존 IPv4 규칙을 유지하고 IPv6 기본 DROP·영구 규칙 파일을 적용했다. Certbot dry-run은 모든 모의 갱신 성공과 exit 0을 확인했다. 당일 새 DB 백업·임시 DB 복원 검증도 PASS다.
+- 트래픽 보호 16개·Node 52개 검사는 PASS다. 실제 10GB 전송, API·Pages 연동, 실물 휴대폰 플레이와 계정 콘솔 검증의 완료 근거로 확대하지 않는다.
+
+## 검토 순서
+
+1. 서버의 실제 인터페이스·시스템 시간대·vnStat 버전/갱신 주기·기존 차단 파일 위치·unit/drop-in·Nginx 설정·ACME 방식·방화벽 영구 저장 상태를 읽기 전용으로 확인한다. 설정 전체나 환경 파일은 공개 로그에 출력하지 않는다.
+2. 변경 전 설정을 서버의 root 전용 디렉터리에 날짜별로 백업한다. DB는 별도의 일관된 백업과 복구 검사를 먼저 수행한다. 이 폴더의 템플릿이 기존 설정 백업을 대신하지 않는다.
+3. 기존 차단 파일이 있으면 그 차단 상태를 보존한다. 새 경로를 도입한다면 **두 경로 모두 차단하는 과도기 설정**을 먼저 준비한다. 이전 차단 파일이 존재하는데 새 경로가 비어 있다는 이유로 서비스를 시작하면 안 된다.
+4. 테스트 결과와 정확한 설정 차이를 보고하고 승인을 받은 뒤 적용한다. SSH·PostgreSQL을 유지하고 5432·8000은 loopback에만 바인딩한다. 필요 API를 열기 전 입력·토큰·CORS·제한·DB 검증을 마친다.
+
+## Nginx와 공개 API
+
+`nginx.conf.example`은 `http` 컨텍스트의 zone/log_format과 80/443 서버 블록을 함께 담는다. 기존 사이트와 충돌하므로 그대로 추가하지 않는다. 인증서 경로는 현재 인증서의 실제 경로로 치환한다. 기존 ACME challenge 설정은 발급 방식과 맞춰 유지한다.
+
+공개 프록시는 `/api/health`, `/api/players`, `/api/run-start`, `/api/runs`, `/api/leaderboard`에만 있다. 메서드·4KiB 본문·IP별/전체 요청률·연결수·시간 제한을 적용하며 UUID가 든 쿼리 문자열과 Authorization/본문은 접근 로그에서 제외한다. CORS 헤더는 FastAPI 한 곳에서 설정한다. 허용 Origin은 현재 확인된 `https://gusdnrdl11.github.io`이며 저장소 경로 `/jumpbugi/`는 Origin에 넣지 않는다. Origin만으로 사용자나 사람의 신원을 증명하지 않는다.
+
+기존과 같은 5r/s, burst 15는 같은 교내 NAT를 사용하는 여러 브라우저가 공유한다. 전체 30r/s, burst 60과 함께 실제 소규모 베타 부하를 관찰하고 조정할 수 있지만 기존 보호보다 느슨한 변경은 승인 없이 적용하지 않는다. CORS 사전 요청과 재전송도 제한량에 포함된다.
+
+## 트래픽 차단 구현
+
+`traffic_guard.py`는 vnStat JSON v2의 **bytes** 단위를 사용한다. 월 송신량 5,000,000,000 bytes에서 경고하고 10,000,000,000 bytes에서 Nginx·FastAPI만 중단한다. SSH·PostgreSQL·인스턴스·방화벽·인터페이스는 중단하지 않는다. `DEV_LAB_INTERFACE`는 실제 공인 연결 인터페이스로 지정해야 한다. 전체 인터페이스 송신량에는 SSH·백업 전송 등도 포함된다. 이 값이 Oracle 청구량과 완전히 일치한다고 보장하지 않으며 60초 검사 사이의 초과 전송도 가능하다.
+
+vnStat daemon이 사용하는 호스트 시간대와 월 집계 경계가 UTC인지 먼저 확인해야 한다. Python 프로세스의 `TZ`만 바꿔서는 vnStat 집계 기준을 바꿀 수 없다. 이 템플릿을 도입한다는 이유로 서버 시간대를 임의로 변경하지 않는다. 실제 집계 주기와 측정 기준이 다르면 코드를 조정하고 먼저 검사한다.
+
+인터페이스 누락·오래된 데이터(기본 600초)·현재 월 누락·해석 실패·동일 월 카운터 감소·월 시계 역행은 0으로 취급하지 않는다. 오류 횟수는 `/var/lib/dev-lab-guard/state.json`에 보관하므로 60초마다 별도 프로세스로 실행돼도 누적된다. 3회 연속 오류면 차단한다. 유효한 측정이 회복되면 오류 횟수를 지우지만 latch는 해제하지 않는다. 손상된 저장 상태와 기존 상한을 느슨하게 하는 설정은 프로세스 실패로 처리한다. 프로세스 자체가 실패/시간초과되면 systemd `OnFailure` unit이 Python과 독립된 `touch`·`systemctl stop`으로 차단을 시도한다. 실제 vnStat 저장 간격이 600초보다 길다면 먼저 설정/갱신 상태를 검토한다.
+
+2026-11-28 읽기 전용 조사에서 확인한 기존 `/var/lib/dev-lab-guard/blocked` 경로와 두 서비스의 `ConditionPathExists`, root 전용 디렉터리 0700을 2026-11-29 적용에서도 유지했다. 상태·차단 파일은 0600이며 원자적 교체 뒤 파일과 상위 디렉터리를 fsync한다. systemd의 root 관리자가 조건을 검사하므로 앱 사용자에게 디렉터리 접근을 허용할 필요가 없다. 자동 월초 해제는 없다. 원인을 조사하고 한도·사용량·측정 정상 상태를 확인한 뒤 운영자의 명시적인 승인으로만 해제한다. 디스크가 꽉 차 차단 파일을 못 쓰더라도 서비스 중단을 시도하고 실패 상태로 남는다. 파일 생성조차 불가능한 경우 재부팅 후 차단 유지가 보장되지 않으므로 원인 해결 전 서비스를 수동으로 시작하지 않는다.
+
+다음 검사는 순수 정책 함수만 실행하며 실제 서비스와 측정값을 변경하지 않는다.
+
+```powershell
+python -B -m unittest discover -s server/ops -p 'test_*.py' -v
+```
+
+`--fixture <JSON> --dry-run`은 실제 systemctl이나 상태 파일을 건드리지 않는다. fixture를 실제 차단 실행에 사용할 수 없다. `--emergency-stop`은 기존 latch를 보존하며 두 공개 서비스만 실제 중단하는 유지보수 명령이다. 2026-11-29 실제 검증은 사용자 승인과 설정 백업·SSH/DB 생존 확인·복구 계획 아래 수행했다.
+
+`--check-recovery`는 실제 계측과 저장 상태를 읽고 `recovery_ready` 및 현재 latch 존재 여부를 출력한다. 정상 계측·카운터 유지·한도 미만일 때만 exit 0이다. latch나 저장 상태를 쓰거나 서비스를 시작하지 않는다. 현재 서버의 확인된 인터페이스로 읽기 전용 확인하려면 다음과 같이 실행한다.
+
+```bash
+sudo /usr/bin/env DEV_LAB_INTERFACE=enp0s6 /usr/bin/python3 /usr/local/sbin/dev-lab-guard.py --check-recovery
+```
+
+인터페이스는 다시 확인하고 사용한다. exit 0만으로 차단을 자동 해제하지 않는다. 실제 복구는 해당 차단 원인·파일·사용량·상태를 확인한 운영 단계에서 명시적으로 수행하며 state 파일을 지워 카운터 후퇴를 우회하지 않는다. 부팅 순서를 추가로 얽는 `Requires`·`Before`·`ExecStartPre`는 도입하지 않았고 기존 latch 조건과 timer를 유지한다.
+
+`fixtures/vnstat-2.12-format.json`은 서버 조사에서 확인한 vnStat 2.12·JSON v2·`enp0s6`·갱신 timestamp·월별 bytes 필드 형식을 사용하는 **합성 수치**다. 실제 서버의 트래픽 기록이 아니다. 테스트는 고정 UTC 시각에서 이 형식을 검사하며 실제 현재 시각으로 실행하면 오래된 데이터로 판단하는 것이 정상이다.
+
+## 인증서 갱신과 차단의 관계
+
+Nginx 전체를 중단하면 webroot HTTP-01 경로도 중단된다. 차단된 Nginx를 갱신 hook이 임의로 다시 시작해서는 안 된다. 현재 Certbot이 webroot/standalone 중 무엇을 쓰는지, timer와 갱신 hook이 어떤 서비스를 다루는지 반드시 대조한다. standalone 방식은 포트 80과 방화벽을 유지하면 Nginx 중단 중에도 가능하지만, 기존 갱신 방식을 바꾸기 전에 별도 승인과 dry-run이 필요하다. IP 인증서는 수명이 짧으므로 timer가 active라는 사실만으로 갱신 성공을 판정하지 않는다.
+
+`certbot-guarded-reload.sh.example`은 차단 파일이 없고 Nginx가 active일 때 `nginx -t` 성공 후 reload한다. reload 직전에도 latch를 다시 확인하며 start/restart하지 않는다. 2026-11-29 기존 hook을 백업·대조한 뒤 적용했고 차단 중 exit 0과 서비스 미시작을 확인했다. 같은 날 Certbot 갱신 dry-run도 모든 모의 갱신에 성공했다. 이후에도 마지막 성공 로그·다음 timer·실제 제공 인증서 만료일을 함께 확인한다.
+
+## PostgreSQL 백업과 복구 검사
+
+`database_backup.py backup`은 앱 가상환경의 psycopg와 기존 `DATABASE_URL`을 사용한다. 비밀값을 명령 인자나 출력으로 전달하지 않고 libpq 자식 프로세스 환경으로 넘긴다. `/var/lib/jumpbugi-backups`는 0700, 파일은 0600으로 보관한다. DB의 닉네임·실행 결과·브라우저 자격 증명 해시도 백업에 포함되므로 백업을 Git이나 공개 웹으로 복사하면 안 된다.
+
+dump는 PostgreSQL 16의 custom format을 사용한다. export한 동일 MVCC snapshot에서 `public` 테이블 행 수를 계산하고 `pg_dump --snapshot`으로 저장한다. SHA256·행 수 manifest와 `pg_restore --list` 성공을 남긴다. `--list` 성공만으로 복구 가능성을 입증하지 않는다. 백업 unit의 User/Group·Python 경로·DB 권한·자유 공간·실행 시간을 현재 서버와 대조한다. DB 전용 계정에는 슈퍼유저 권한이나 CREATEDB를 추가할 필요가 없다.
+
+실제 복구 검사는 root가 아래와 같이 **선택한 dump의 절대 경로**로 실행한다. DB 비밀번호는 인자에 넣지 않는다.
+
+```bash
+sudo /usr/bin/python3 /usr/local/libexec/jumpbugi/database_backup.py verify /var/lib/jumpbugi-backups/<선택한-백업>.dump
+```
+
+검사는 local peer `postgres`로 접속해 매번 생성한 `jumpbugi_restore_check_<UUID>` DB에만 복원하고 snapshot 행 수를 비교한 뒤 해당 임시 DB를 제거한다. 기존 앱 DB에 restore/clean/drop을 하지 않는다. 검사 도중 강제 종료된 경우 남은 임시 DB를 먼저 확인하며 이름 패턴만으로 일괄 삭제하지 않는다. 복원 도구는 신뢰한 이 서버의 dump에만 사용한다. 운영 DB로 실제 복구할 때는 먼저 별도 승인, 쓰기 중지, 현재 DB 추가 백업, 새 DB 검증, 앱 연결 전환과 rollback을 계획한다.
+
+일일 timer는 UTC 03:15에 실행하는 초안이다. 초기 버전은 **백업 자동 삭제를 하지 않는다**. 50GB 디스크에서 누적 공간을 확인하고 성공한 백업을 최소 2개 이상 보존하는 보관 정책을 승인받아 적용한다. 같은 디스크의 백업만으로 인스턴스/디스크 손실을 복구할 수 없으므로 별도 유료 자원을 만들지 않고 운영자 PC 등으로 암호화·접근 제한해 반출하는 절차가 추가로 필요하다. 역할/권한 등 클러스터 전역 구성은 앱 dump에 포함되지 않으므로 운영 복구 문서에 별도로 기록한다. 실제 자격 증명은 그 문서에 기록하지 않는다.
+
+근거 문서: [Nginx 요청 제한](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html), [Nginx 본문 제한](https://nginx.org/en/docs/http/ngx_http_core_module.html#client_max_body_size), [Ubuntu 24.04 vnStat](https://manpages.ubuntu.com/manpages/noble/man1/vnstat.1.html), [systemd 조건](https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html#ConditionPathExists=), [PostgreSQL 16 pg_dump](https://www.postgresql.org/docs/16/app-pgdump.html), [PostgreSQL 16 pg_restore](https://www.postgresql.org/docs/16/app-pgrestore.html).

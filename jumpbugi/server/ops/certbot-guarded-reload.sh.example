@@ -1,0 +1,16 @@
+#!/bin/sh
+# Install as the existing Certbot deploy hook only after reviewing its old copy.
+set -eu
+
+# reload cannot start a stopped service. Never use start/restart in this hook.
+if [ -e /var/lib/dev-lab-guard/blocked ]; then
+    exit 0
+fi
+if ! /usr/bin/systemctl is-active --quiet nginx.service; then
+    exit 0
+fi
+/usr/sbin/nginx -t
+if [ -e /var/lib/dev-lab-guard/blocked ]; then
+    exit 0
+fi
+/usr/bin/systemctl reload nginx.service

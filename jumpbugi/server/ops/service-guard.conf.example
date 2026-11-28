@@ -1,0 +1,5 @@
+# Install this same drop-in for nginx.service AND jumpbugi.service only after
+# reconciling the existing guard's latch path and copying its blocked state.
+# A missing new-path latch must never bypass an existing old-path latch.
+[Unit]
+ConditionPathExists=!/var/lib/dev-lab-guard/blocked

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isLocalServerMode, LocalServerSync, MAX_PENDING_RUNS, PENDING_KEY } from '../src/api.js';
+import { webcrypto } from 'node:crypto';
+import { isLocalServerMode, serverConfiguration, LocalServerSync, MAX_PENDING_RUNS,
+  PENDING_KEY, CLOUD_PENDING_KEY, CLOUD_API_BASE } from '../src/api.js';
 
 class MemoryStorage {
   constructor() { this.data = new Map(); }
@@ -37,6 +39,149 @@ function fakeServer(handler) {
 function client(server, storage = new MemoryStorage(), options = {}) {
   return new LocalServerSync({ enabled: true, identity, storage, fetch: server.fetch, ...options });
 }
+
+function cloudClient(server, storage = new MemoryStorage(), options = {}) {
+  const urls = [];
+  const sync = client({ fetch: (url, init) => {
+    urls.push(url);
+    assert.equal(new URL(url).origin, CLOUD_API_BASE);
+    const parsed = new URL(url);
+    return server.fetch(parsed.pathname + parsed.search, init);
+  } }, storage, { cloud: true, apiBase: CLOUD_API_BASE, crypto: webcrypto, ...options });
+  return { sync, urls };
+}
+
+function cloudServer(handler) {
+  return fakeServer(async (path, options, body, calls) => {
+    const result = await handler?.(path, options, body, calls);
+    if (result !== undefined) return result;
+    if (path === '/api/run-start') return response({ run_id: body.run_id, started_at: '2026-11-28T00:00:00Z' });
+  });
+}
+
+test('cloud routing accepts only the verified HTTPS Pages origin and project path', () => {
+  assert.deepEqual(serverConfiguration(new URL('https://gusdnrdl11.github.io/jumpbugi/')),
+    { enabled: true, cloud: true, apiBase: CLOUD_API_BASE });
+  assert.deepEqual(serverConfiguration(new URL('http://127.0.0.1:8000/?server=1')),
+    { enabled: true, cloud: false, apiBase: '' });
+  for (const url of ['http://gusdnrdl11.github.io/jumpbugi/',
+    'https://gusdnrdl11.github.io.evil.test/jumpbugi/',
+    'https://gusdnrdl11.github.io:444/jumpbugi/',
+    'https://gusdnrdl11.github.io/another-project/?server=1',
+    'https://hansung-tutoring.github.io/jumpbugi/',
+    'https://example.com/jumpbugi/?server=1&api=https://140.83.82.104',
+    'file:///jumpbugi/index.html?server=1']) {
+    assert.equal(serverConfiguration(new URL(url)).enabled, false, url);
+  }
+});
+
+test('cloud round preserves its start ID and bearer while leaving local pending history intact', async () => {
+  const storage = new MemoryStorage();
+  storage.setItem(PENDING_KEY, JSON.stringify([run(4)]));
+  const server = cloudServer();
+  const { sync, urls } = cloudClient(server, storage);
+  const runId = sync.beginRun();
+  const result = { ...run(), run_id: runId };
+  await sync.submit(result);
+  assert.equal(sync.snapshot.state, 'saved');
+  assert.equal(sync.snapshot.lastSavedRunId, runId);
+  assert.equal(sync.runStarts.size, 0);
+  assert.ok(urls.every(url => url.startsWith(CLOUD_API_BASE + '/api/')));
+  const start = server.calls.find(call => call.path === '/api/run-start');
+  const posted = server.calls.find(call => call.path === '/api/runs');
+  assert.equal(start.body.run_id, result.run_id);
+  assert.deepEqual(posted.body, result);
+  assert.match(start.options.headers.Authorization, /^Bearer [a-f0-9]{64}$/);
+  assert.equal(posted.options.headers.Authorization, start.options.headers.Authorization);
+  assert.equal(server.calls.find(call => call.path.startsWith('/api/leaderboard')).options.headers, undefined);
+  assert.deepEqual(JSON.parse(storage.getItem(PENDING_KEY)), [run(4)]);
+  assert.deepEqual(JSON.parse(storage.getItem(CLOUD_PENDING_KEY)), []);
+  assert.equal(Object.hasOwn(sync.snapshot, 'credential'), false);
+});
+
+test('cloud credential survives reload and rename and is scoped to each player', async () => {
+  const storage = new MemoryStorage();
+  const server = cloudServer();
+  const current = { ...identity };
+  await cloudClient(server, storage, { identity: current }).sync.retry();
+  const firstAuthorization = server.calls[0].options.headers.Authorization;
+  current.nickname = '현재부기';
+  await cloudClient(server, storage, { identity: current }).sync.retry();
+  const registrations = server.calls.filter(call => call.path === '/api/players');
+  assert.equal(registrations[1].options.headers.Authorization, firstAuthorization);
+  assert.equal(registrations[1].body.nickname, '현재부기');
+  await cloudClient(server, storage, { identity: { ...current, player_id: uuid(99) } }).sync.retry();
+  assert.notEqual(server.calls.filter(call => call.path === '/api/players').at(-1).options.headers.Authorization,
+    firstAuthorization);
+});
+
+test('short cloud rounds reuse registration instead of consuming enrollment limits', async () => {
+  const server = cloudServer();
+  const { sync } = cloudClient(server);
+  await sync.retry();
+  for (let index = 0; index < 3; index++) {
+    const runId = sync.beginRun();
+    await sync.submit({ ...run(), run_id: runId });
+  }
+  assert.equal(server.calls.filter(call => call.path === '/api/players').length, 1);
+  assert.equal(server.calls.filter(call => call.path === '/api/run-start').length, 3);
+  assert.equal(sync.snapshot.state, 'saved');
+});
+
+test('unverified cloud round stays pending while subsequent valid rounds can save', async () => {
+  let starts = 0;
+  let rejectedId;
+  const server = cloudServer((path, options, body) => {
+    if (path === '/api/run-start' && ++starts === 1) {
+      rejectedId = body.run_id;
+      throw new Error('offline before start');
+    }
+    if (path === '/api/runs' && body.run_id === rejectedId) return response({}, 422);
+  });
+  const storage = new MemoryStorage();
+  const { sync } = cloudClient(server, storage);
+  const first = { ...run(), run_id: sync.beginRun(), nickname: '예전부기' };
+  await sync.submit(first);
+  assert.equal(sync.snapshot.state, 'error');
+  assert.deepEqual(JSON.parse(storage.getItem(CLOUD_PENDING_KEY)), [first]);
+  const second = { ...run(), run_id: sync.beginRun() };
+  await sync.submit(second);
+  assert.equal(sync.snapshot.lastSavedRunId, second.run_id);
+  assert.equal(sync.snapshot.pendingCount, 1);
+  assert.deepEqual(JSON.parse(storage.getItem(CLOUD_PENDING_KEY)), [first]);
+  assert.equal(starts, 2, 'retry must never invent a later start for the rejected round');
+});
+
+test('a lost cloud start response can still submit its originally observed round', async () => {
+  const server = cloudServer(path => {
+    if (path === '/api/run-start') throw new Error('response lost after commit');
+  });
+  const { sync } = cloudClient(server);
+  const runId = sync.beginRun();
+  await sync.submit({ ...run(), run_id: runId });
+  assert.equal(sync.snapshot.state, 'saved');
+  assert.equal(sync.snapshot.lastSavedRunId, runId);
+  assert.equal(server.calls.filter(call => call.path === '/api/run-start').length, 1);
+});
+
+test('full cloud queue and abandoned rounds keep start tracking bounded', async () => {
+  const storage = new MemoryStorage();
+  const pending = Array.from({ length: MAX_PENDING_RUNS }, (_, index) => run(index + 2));
+  storage.setItem(CLOUD_PENDING_KEY, JSON.stringify(pending));
+  const { sync } = cloudClient(cloudServer(), storage);
+  // Start requests are independent from gameplay and can remain unresolved.
+  sync.registeredNickname = identity.nickname;
+  for (let index = 0; index < MAX_PENDING_RUNS * 2; index++) {
+    const runId = sync.beginRun();
+    assert.ok(sync.runStarts.size <= 1);
+    await sync.submit({ ...run(), run_id: runId });
+    assert.equal(sync.runStarts.size, 0);
+  }
+  for (let index = 0; index < 10; index++) sync.beginRun();
+  assert.equal(sync.runStarts.size, 1);
+  await sync.activeRun.started;
+  assert.deepEqual(JSON.parse(storage.getItem(CLOUD_PENDING_KEY)), pending);
+});
 
 test('API mode requires explicit opt-in on a loopback HTTP origin', () => {
   for (const host of ['localhost', '127.0.0.1', '[::1]']) {

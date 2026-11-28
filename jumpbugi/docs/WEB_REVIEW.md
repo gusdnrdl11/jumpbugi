@@ -1,6 +1,18 @@
 # Web 0.1 구조와 점검 기록
 
-최신 구현·회귀 검사 기준일: **2026-11-27 (한국 시간)**, 문서 대조일: **2026-11-28**. 2026-11-22의 이식·2026-11-25의 문서 정리 기록은 아래에 날짜를 유지해 보존한다. 현재는 선택적 로컬 FastAPI·PostgreSQL 연결을 포함하며 실행 코드·테스트·실행 자산을 기준으로 설명한다. 설계 지침·TODO의 향후 기능을 구현으로 간주하지 않는다.
+최신 운영 검증·문서 대조일: **2026-11-29 (한국 시간)**. 아래 과거 날짜별 결과는 당시 범위로 보존한다. 사용자 승인으로 Oracle 공개 API를 적용했다. 최종 Pages 파일 반영·실물 휴대폰·OCI 콘솔 확인의 최신 판정은 [BETA_RELEASE](BETA_RELEASE.md)를 따른다. 실행 코드·테스트·실행 자산을 기준으로 설명하고 향후 기능을 구현으로 간주하지 않는다.
+
+## 2026-11-29 Oracle 공개 API와 실제 저장 검증
+
+기존 서버 checkout을 보존하고 별도 `/opt/jumpbugi-beta/` 릴리스에서 공개 API를 실행한다. 필요한 API 5개 경로만 Nginx로 개방했다. 외부 보안 검사 **17개**, 실제 PostgreSQL API **27개**, Node **52개**, 감시 정책 **16개**, 복구 실패 안전 검사 **2개**가 통과했다. TLS 체인·IP SAN·TLS1.3, CORS·401·413, docs/env 404, HTTP API 비공개, 외부 5432/8000 비접속을 확인했다.
+
+Chrome·Edge·Chrome 모바일 화면 모사에서 Pages Origin의 후보 정적 파일만 가로채고 **실제 Oracle API에는 직접 연결**했다. 브라우저가 TLS·CORS를 처리한 상태로 자연 게임오버·저장·중복·이름 변경·재접속·베타 안내 배치를 확인했다. 신규 3개 결과를 직접 SQL로 각각 정확히 1행과 대조했고 기존 사용자 2명·결과 3건은 비공개 해시로 보존을 확인했다. 확인 당시 전체는 사용자 5명·결과 6건이다. 이 검사는 최종 공개 Pages 파일 반영·실물 휴대폰 플레이와 구분한다. 상세 증거와 최종 판정은 [BETA_RELEASE](BETA_RELEASE.md)에 모은다.
+
+## 2026-11-28 클라우드 후보 검토 경계
+
+기존 개인 Pages 주소·Oracle HTTPS health는 실제 200, leaderboard와 docs는 404임을 확인했다. API 보안 후보는 실제 로컬 PostgreSQL에서 27개 검사를 통과했다. 운영 DB의 기존 사용자 2명·결과 3건은 읽기 전용 건수 확인만 했으며 수정하지 않았다. 게임 엔진·HTML/CSS·자산·Pygame은 이번 API 연동 수정 대상이 아니다. 브라우저 후보 검증과 운영 보완·잔여 위험은 [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md)에 별도로 기록한다. 로컬 후보 검사와 실제 공개 서비스 배포를 혼동하지 않는다.
+
+최종 Node **52개 통과**(기존 45+클라우드 7), 실제 Chrome·Edge의 Pages Origin 후보 검사도 모두 통과했다. 후보 정적 파일과 API는 전부 로컬로 가로챘으며 운영 API에 쓰지 않았다. 자연 게임오버·토큰 없는 조회 401·중복 200·닉네임/UUID/과거 이름·재접속/토큰·CORS preflight를 확인하고 임시 DB의 실제 행과 각 1건씩 직접 대조했다. 증거·정리 경위는 CLOUD_DEPLOYMENT와 CHANGELOG에 있다.
 
 ## 현재 구현
 
@@ -11,7 +23,7 @@ Pygame과 웹은 실행 경로가 분리되어 있다. Python은 `desktop_protot
 | 게임 규칙 | `engine.js`의 `GameEngine`: 물리·마스크 충돌·득점·장애물 선택과 동작·계절·난이도 |
 | 화면과 입력 | `app.js`: 자산 선로딩, Canvas 출력, 키보드·터치, 시작 연출, 정지·재시작, 결과 저장 연결 |
 | 브라우저 기록 | `storage.js`의 `PlayerStore`: 독립 ID·닉네임 설정·결과 최대 50개·플레이 결과 상위 5개·예시 표시 |
-| 선택적 서버 동기화 | `api.js`의 `LocalServerSync`: loopback `?server=1`, 신규 결과 전송·최대 50개 대기열·동일 ID 재시도·공동 기록판 |
+| 선택적 서버 동기화 | `api.js`의 `LocalServerSync`: loopback `?server=1`·허용한 개인 Pages 출처, 신규 결과 전송·최대 50개 대기열·동일 ID 재시도·공동 기록판 |
 | 로컬 API·DB | `server/main.py`, `schema.sql`, `local.py`: FastAPI·요청별 트랜잭션·PostgreSQL players/runs·loopback 실행 |
 | 화면 배치 | HTML의 고정 게임·HUD·기록판 컨테이너와 CSS의 PC 두 열·좁은 화면 한 열 |
 | 실행 자산 | `assets/manifest.json`의 PNG 경로·크기·프레임별 충돌 마스크와 `assets/`의 이미지 |
@@ -20,19 +32,19 @@ Pygame과 웹은 실행 경로가 분리되어 있다. Python은 `desktop_protot
 
 논리 화면은 Pygame 480×360, 웹 640×360이다. 웹 부기의 x좌표는 `RULES.playerX=25`이며 표시 배율과 무관한 논리 좌표다. 두 버전의 낮·밤 슬롯은 현재 25초, 사계절 8슬롯은 200초, 배경 혼합은 4초다. Python의 설정을 수정해도 JavaScript 설정은 자동 갱신되지 않는다.
 
-게임 엔진·물리·마스크·자산·브라우저 저장 키와 결과 형식은 유지했다. `app.js`에는 기존 로컬 저장 후 비동기 전송·상태 표시와 닉네임 설정을 연결하고 `api.js`를 추가했다. 기본 Pages/정적 모드에서는 API 요청이 없으며 별도 백엔드 없이 계속 실행된다.
+게임 엔진·물리·마스크·자산·브라우저 저장 키와 결과 형식은 유지했다. `app.js`에는 기존 로컬 저장 후 비동기 전송·상태 표시와 닉네임 설정을 연결하고 `api.js`를 추가했다. 허용한 개인 Pages 출처에서는 Oracle API를 사용한다. 그 밖의 일반 정적 모드는 API 요청이 없으며 별도 백엔드 없이 계속 실행된다.
 
 웹의 화면 단계는 `loading → splash(2초) → ready(입력 대기) → transition(1.25초) → playing → gameover`다. 일시정지는 별도 화면 단계가 아니라 `engine.paused`다. 시작 입력은 점프로 중복 사용하지 않고, 게임오버는 Enter 또는 다시 시작 버튼으로 새 판을 시작한다. 웹의 `ready`는 인트로 그림 전체를 유지하므로 Pygame의 흰 배경 달리기 대기와 다르다.
 
 닉네임 편집은 `ready`·`gameover`에서만 허용한다. `refreshUI()`가 변경 버튼·입력란·저장·취소의 `disabled`를 맞추고 다른 단계로 넘어가면 편집기를 닫는다. `editNickname()`·`saveNickname()`도 상태를 확인하므로 강제 이벤트로 제한을 우회하지 못한다. 폼의 키보드 전파 차단과 전역 처리의 폼 열림 확인으로 편집 중 게임 입력을 막으며, 한글 조합 중 Enter는 저장하지 않는다.
 
-정적 모드·Pages는 로컬 플레이 결과 상위 5개를 표시하므로 같은 사용자의 여러 판이 함께 나올 수 있다. `renderLeaderboard()`는 현재 identity와 ID가 같은 행을 현재 닉네임으로 표시하며, 원본 결과의 당시 이름·점수·UUID는 바꾸지 않는다. 다른 ID의 이름은 그대로다. 서버 모드는 조회가 성공한 공동 목록에 한해 사용자별 최고 결과 한 행과 `players`의 현재 이름을 표시한다. 서버 조회 전·실패 시의 로컬 대체 목록도 플레이 결과 단위다.
+일반 정적 모드는 로컬 플레이 결과 상위 5개를 표시하므로 같은 사용자의 여러 판이 함께 나올 수 있다. `renderLeaderboard()`는 현재 identity와 ID가 같은 행을 현재 닉네임으로 표시하며, 원본 결과의 당시 이름·점수·UUID는 바꾸지 않는다. 다른 ID의 이름은 그대로다. 로컬 서버·Oracle 모드는 조회가 성공한 공동 목록에 한해 사용자별 최고 결과 한 행과 `players`의 현재 이름을 표시한다. 서버 조회 전·실패 시의 로컬 대체 목록도 플레이 결과 단위다.
 
-### 정적 배포와 향후 서버의 경계
+### 정적 배포와 API 서버의 경계
 
 개발자가 제공한 배포 현황에 따르면 웹 버전은 GitHub Pages로 배포되어 있다. 저장소 루트 `pygame/`의 [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml)에서도 `./jumpbugi/web`를 Pages 산출물로 업로드하도록 설정되어 있다. 공개 JavaScript 파일의 응답 대조는 아래 2026-11-28 기록에서 범위와 결과를 구분한다. 원격 Actions의 실행 성공 이력은 확인하지 않았으며 워크플로와 배포 경로는 변경하지 않는다.
 
-Pages는 HTML·CSS·JavaScript·이미지·manifest를 제공하는 정적 호스팅이다. 로컬 FastAPI·PostgreSQL은 별도 `server/`에서 실행하며 같은 출처의 `/?server=1`로만 선택한다. Pages에서 로컬 DB에 자동 접속하지 않는다. `web/serve.py`는 기존 정적 개발 서버로 유지하며 API 서버가 아니다. 클라우드 운영·사용자 인증·게임 재연산을 통한 서버 점수 검증은 미구현이다. `docs/`는 Pages 산출물에 포함되지 않는다.
+Pages는 HTML·CSS·JavaScript·이미지·manifest를 제공하는 정적 호스팅이다. 로컬 FastAPI·PostgreSQL은 별도 `server/`에서 실행하며 같은 출처의 `/?server=1`로 선택한다. 허용한 개인 Pages 출처는 별도 Oracle HTTPS API를 호출하고 DB는 API 뒤에 둔다. `web/serve.py`는 기존 정적 개발 서버로 유지하며 API 서버가 아니다. 계정 시스템·게임 재연산·서버 이중화·분석 서비스는 이번 베타 범위에서 제외한다. `docs/`는 Pages 산출물에 포함되지 않는다.
 
 ## 2026-11-28 로컬 기록 표시 재판단과 임시안 원복
 

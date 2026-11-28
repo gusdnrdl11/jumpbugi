@@ -1,0 +1,14 @@
+[Unit]
+Description=Fail closed when the traffic guard itself crashes or times out
+
+[Service]
+Type=oneshot
+User=root
+# Keep this independent of the Python program that may have just failed.
+# A latch write failure must still attempt both service stops.
+ExecStart=-/usr/bin/touch /var/lib/dev-lab-guard/blocked
+ExecStart=/usr/bin/systemctl stop nginx.service jumpbugi.service
+TimeoutStartSec=25s
+StateDirectory=dev-lab-guard
+StateDirectoryMode=0700
+UMask=0077

@@ -1,6 +1,6 @@
 import { GameEngine } from './engine.js';
 import { PlayerStore } from './storage.js';
-import { isLocalServerMode, LocalServerSync } from './api.js';
+import { serverConfiguration, LocalServerSync } from './api.js';
 
 const WIDTH = 640;
 const HEIGHT = 360;
@@ -18,9 +18,10 @@ let introElapsed = 0;
 let transitionElapsed = 0;
 let previousTime = null;
 let recorded = false;
+let currentRunId = null;
 let lastUI = '';
 const serverSync = new LocalServerSync({
-  enabled: isLocalServerMode(window.location), identity: store.identity,
+  ...serverConfiguration(window.location), identity: store.identity,
   onChange: () => renderLeaderboard(),
 });
 
@@ -59,7 +60,7 @@ function renderLeaderboard() {
   const server = serverSync.snapshot;
   const shared = server.enabled && server.state === 'saved' && server.leaderboard !== null;
   $('nickname').textContent = store.identity.nickname;
-  $('ranking-mode').textContent = shared ? '로컬 서버 공동 기록'
+  $('ranking-mode').textContent = shared ? (server.cloud ? '공동 기록' : '로컬 서버 공동 기록')
     : server.enabled ? '이 브라우저의 기록 · 서버 대기' : store.isDemo ? '예시 기록' : '이 브라우저의 기록';
   $('personal-best-label').textContent = '이 브라우저 최고';
   $('ranking-note').textContent = store.isDemo
@@ -173,6 +174,7 @@ function refreshUI(force = false) {
 
 function start() {
   if (phase !== 'ready') return;
+  currentRunId = serverSync.beginRun();
   transitionElapsed = 0;
   changePhase('transition');
   canvas.focus({ preventScroll: true });
@@ -181,6 +183,7 @@ function start() {
 function restart() {
   if (phase !== 'gameover') return;
   engine.reset();
+  currentRunId = serverSync.beginRun();
   recorded = false;
   changePhase('playing');
   canvas.focus({ preventScroll: true });
@@ -213,6 +216,7 @@ function finishRun() {
     score: engine.score, survival_time: engine.elapsed,
     death_obstacle: engine.obstacle?.name,
     max_speed: engine.speedMultiplier,
+    ...(currentRunId ? { run_id: currentRunId } : {}),
     device_type: matchMedia('(pointer: coarse)').matches ? 'mobile' : 'desktop',
   });
   renderLeaderboard();

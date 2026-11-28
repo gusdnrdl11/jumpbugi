@@ -4,6 +4,10 @@
 
 처음 공부한다면 [WEB_STUDY](../docs/WEB_STUDY.md)를 먼저 읽으세요. 전체 구조는 [ARCHITECTURE](../docs/ARCHITECTURE.md#웹-이식본-구조), 날짜별 점검 결과와 한계는 [WEB_REVIEW](../docs/WEB_REVIEW.md), 미완료 작업은 [TODO](../docs/TODO.md)에 있습니다. 웹 학습 문서의 관리본은 `docs/WEB_STUDY.md`이며, 기술별 학습 순서는 [LEARNING_ROADMAP](../docs/LEARNING_ROADMAP.md)에 있습니다. 문서 링크는 저장소 소스 트리 기준이며 GitHub Pages 배포에는 `docs/`가 포함되지 않습니다.
 
+## 클라우드 연동과 현재 운영 경계
+
+웹 소스는 기존 `https://gusdnrdl11.github.io/jumpbugi/`에서 고정 HTTPS API `https://140.83.82.104`로 연결합니다. 2026-11-29 사용자 승인으로 Oracle 공개 API를 적용했으며, 실제 Oracle API를 이용한 Chrome·Edge·모바일 화면 모사의 자연 게임오버·저장·재접속과 SQL 대조를 통과했습니다. 이 검사는 Pages Origin의 후보 정적 파일을 가로챈 조건이며 최종 Pages 파일 반영 결과와 구분합니다. 정확한 Origin·브라우저 비밀 토큰·서버 판 시작 시각·집계값 검사를 사용하며 로그인이나 게임 재연산 검증은 아닙니다. 기존 UUID·닉네임·과거 결과·플레이 규칙을 유지하고 네트워크 오류에도 브라우저 기록을 보존합니다. 최종 공개 파일·실물 휴대폰·콘솔 확인은 [BETA_RELEASE](../docs/BETA_RELEASE.md), 운영 근거는 [CLOUD_DEPLOYMENT](../docs/CLOUD_DEPLOYMENT.md)를 따릅니다.
+
 ## PC에서 정적 게임 실행
 
 Windows에서는 `start_web.bat`을 더블클릭하고 표시된 주소 **http://127.0.0.1:8000/** 를 브라우저에서 여세요. Python 3.10 이상이면 되고 Pygame이나 npm 패키지 설치는 필요 없습니다.
@@ -42,7 +46,7 @@ python -B serve.py --host 0.0.0.0
 
 PC에서 `ipconfig`로 Wi-Fi IPv4 주소를 확인한 뒤, 휴대폰에서 `http://PC의IPv4주소:8000/`에 접속합니다. 예를 들어 PC 주소가 `192.168.0.10`이면 `http://192.168.0.10:8000/`입니다. Windows 방화벽 안내가 나오면 사용하는 개인 네트워크의 Python 연결을 허용해야 합니다. `127.0.0.1`은 휴대폰에서 PC에 접속하는 주소가 아닙니다.
 
-웹 버전은 GitHub Pages로 배포합니다. 저장소 루트 `pygame/`의 [배포 워크플로](../../.github/workflows/deploy.yml)는 `./jumpbugi/web`를 정적 파일 산출물로 업로드합니다. `index.html`, `style.css`, `favicon.svg`, `src/`, `assets/`의 상대 경로를 유지해야 합니다. Pages는 기존 로컬 기록 모드이며 로컬 FastAPI·PostgreSQL을 배포하거나 연결하지 않습니다. 위 휴대폰 LAN 실행도 정적 게임 안내이며 loopback 전용 서버 모드와 구분합니다.
+웹 버전은 GitHub Pages로 배포합니다. 저장소 루트 `pygame/`의 [배포 워크플로](../../.github/workflows/deploy.yml)는 `./jumpbugi/web`를 정적 파일 산출물로 업로드합니다. `index.html`, `style.css`, `favicon.svg`, `src/`, `assets/`의 상대 경로를 유지해야 합니다. Pages는 정적 파일을 제공하고 허용한 개인 Pages 출처에서 별도 Oracle API를 호출합니다. 로컬 FastAPI·PostgreSQL을 Pages에 배포하지 않습니다. 위 휴대폰 LAN 실행은 API 전송이 없는 정적 게임 안내입니다.
 
 ## 조작과 화면
 
@@ -77,13 +81,13 @@ PC에서 `ipconfig`로 Wi-Fi IPv4 주소를 확인한 뒤, 휴대폰에서 `http
 
 정적 게임에서는 첫 플레이 전 기록판을 **예시**로 명확히 표시합니다. 플레이 후에는 해당 브라우저의 실제 플레이 결과 상위 5개를 점수순으로 보여줍니다. 서버 모드에서 연결·조회에 성공하면 같은 로컬 서버의 사용자별 최고 결과를 표시합니다. Pygame의 `txt/high_score.txt`와는 별개입니다. 저장소가 차단되면 오류 대신 이번 접속의 메모리에 기록하며 안내를 표시합니다.
 
-정적 기록판의 여러 행은 같은 사용자의 서로 다른 판일 수 있습니다. 닉네임을 바꾸면 같은 UUID의 모든 행에 현재 이름을 표시하므로 시간·점수가 달라도 이름은 함께 바뀝니다. 저장된 플레이 당시 이름·점수·UUID는 유지하고 다른 UUID의 이름에는 적용하지 않습니다. 이 동작은 일반 `/`와 GitHub Pages에 공통이며 `?server=1`의 사용자별 최고 한 행과 구분합니다. 정적 랭킹을 사용자별 한 행으로 바꾸던 임시 수정은 2026-11-28 재판단 후 원복했습니다.
+정적 기록판의 여러 행은 같은 사용자의 서로 다른 판일 수 있습니다. 닉네임을 바꾸면 같은 UUID의 모든 행에 현재 이름을 표시하므로 시간·점수가 달라도 이름은 함께 바뀝니다. 저장된 플레이 당시 이름·점수·UUID는 유지하고 다른 UUID의 이름에는 적용하지 않습니다. 이 동작은 일반 정적 모드와 서버 조회 실패 시의 대체 목록에 적용하며, 로컬 서버·Oracle 공동 기록의 사용자별 최고 한 행과 구분합니다. 정적 랭킹을 사용자별 한 행으로 바꾸던 임시 수정은 2026-11-28 재판단 후 원복했습니다.
 
 닉네임은 시작 대기·게임오버에서 **변경** 버튼을 눌러 기존 입력란에 입력합니다. Enter·저장 버튼으로 저장하고 Esc·취소 버튼으로 취소합니다. 한글 조합 중 Enter는 저장하지 않습니다. 시작 연출·플레이·일시정지 중에는 변경할 수 없으며 편집 중 키보드 입력은 게임 시작·점프로 전달하지 않습니다. PC 키보드와 모바일 터치를 지원합니다.
 
 개인 최고값 표시는 브라우저 로컬 기록이며 서버 공동 기록 전체의 최고값이 아닙니다. 서버 모드에서 닉네임을 바꾸면 같은 UUID의 현재 이름을 등록하고 공동 기록을 갱신합니다. 과거 결과에는 당시 이름이 남고 공동 기록판은 현재 이름을 표시합니다. 이름이 같은 다른 브라우저 사용자의 UUID와 기록은 합치지 않습니다.
 
-결과 필드는 `player_id`, `nickname`, `run_id`, `score`, `survival_time`(초), `game_version`, `played_at`(ISO 시간), `death_obstacle`, `max_speed`(배율), `device_type`입니다. 서버 모드에서는 이 요약을 loopback API로 보내 PostgreSQL에 저장하고 DB 수신 시각을 추가합니다. 정적 게임은 결과를 전송하지 않습니다. 클라우드 수집·공개 랭킹·실제 기기별 밸런스 검증은 향후 범위입니다.
+결과 필드는 `player_id`, `nickname`, `run_id`, `score`, `survival_time`(초), `game_version`, `played_at`(ISO 시간), `death_obstacle`, `max_speed`(배율), `device_type`입니다. 선택한 로컬 서버 모드는 loopback API, 허용한 개인 Pages 모드는 Oracle API로 요약을 보내 PostgreSQL에 저장하고 DB 수신 시각을 추가합니다. 그 밖의 정적 게임은 결과를 전송하지 않습니다. 게임 위의 학습용 베타 안내와 접이식 상세 설명에서 수집 목적·항목·공개 범위·보관/삭제 안내를 확인할 수 있습니다. 실제 기기별 플레이·밸런스 확인은 브라우저 화면 모사와 구분합니다.
 
 ## 폴더와 검사
 

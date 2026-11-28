@@ -1,6 +1,8 @@
-# 로컬 FastAPI·PostgreSQL 서버
+# FastAPI·PostgreSQL 서버
 
-현재 `main.py`의 FastAPI 앱이 정적 웹과 API를 같은 `127.0.0.1:8000` 출처로 제공하고 PostgreSQL에 브라우저 사용자·완료한 플레이 결과를 저장합니다. `/?server=1`로 접속하면 사용자별 최고 기록을 모은 공동 기록판을 표시합니다. 이는 **로컬 개발 구현**이며 클라우드 배포·계정 인증·점수 위변조 검증은 구현하지 않았습니다. GitHub Pages는 기존 정적 게임과 브라우저 로컬 기록 모드를 계속 사용합니다.
+`main.py`는 로컬 모드와 공개 API를 제공합니다. 로컬 모드는 정적 웹과 API를 같은 `127.0.0.1:8000` 출처로 제공하고 PostgreSQL에 브라우저 사용자·완료한 플레이 결과를 저장합니다. `/?server=1`로 접속하면 사용자별 최고 기록을 모은 공동 기록판을 표시합니다. 2026-11-29 사용자 승인으로 Oracle 공개 모드와 Nginx의 필요한 API 경로를 적용했습니다. 기존 checkout은 보존하고 별도 `/opt/jumpbugi-beta/` 릴리스에서 실행합니다. 최종 Pages 반영·미검증 항목은 [BETA_RELEASE](../docs/BETA_RELEASE.md), 배포·백업·복구 절차는 [CLOUD_DEPLOYMENT](../docs/CLOUD_DEPLOYMENT.md)를 따릅니다.
+
+공개 모드는 `JUMPBUGI_PUBLIC=1`과 `JUMPBUGI_ALLOWED_ORIGINS=https://gusdnrdl11.github.io`를 사용합니다. 브라우저가 생성·보관한 32바이트 Bearer의 SHA-256 해시로 사용자 소유권을 검사하고 `/api/run-start`의 서버 시각, 결과 범위, 입력 크기와 요청 빈도를 제한합니다. 기존 무자격 UUID의 임의 등록을 허용하지 않으며 UUID나 기록을 자동으로 바꾸지 않습니다. 계정 시스템·게임 재연산·서버 이중화·분석 서비스 구축은 이번 학습용 베타 범위에서 제외합니다. [ops/](ops/README.md)는 적용 근거가 되는 운영 템플릿과 검사 절차이며 실행 상태는 배포 기록에서 구분합니다.
 
 웹의 닉네임 설정은 같은 브라우저 UUID의 현재 이름만 바꿉니다. 공동 기록판은 현재 이름을 표시하고, 이미 저장된 결과의 당시 이름·점수·run_id는 유지합니다. 화면의 개인 최고값은 서버 전체 집계와 구분한 브라우저 로컬 기록입니다.
 
@@ -35,15 +37,16 @@ Chrome과 Edge에서 각각 **http://127.0.0.1:8000/?server=1** 을 엽니다. �
 | --- | --- |
 | `GET /api/health` | 실제 DB 연결 검사. 사용 가능하면 200, 연결 불가하면 503 |
 | `POST /api/players` | UUID·현재 닉네임(2~12자) 등록. 신규 201, 같은 ID는 이름만 갱신 후 200 |
+| `POST /api/run-start` | 공개 모드 전용. 소유권을 확인하고 같은 run_id의 서버 시작 시각 발급·재조회 |
 | `POST /api/runs` | 등록된 사용자의 한 판 저장. 신규 201, 같은 run_id와 같은 내용 재시도는 200 |
 | `GET /api/runs?player_id=<UUID>&limit=50` | 해당 사용자의 최근 결과. limit은 1~50 |
 | `GET /api/leaderboard?limit=5` | 사용자별 최고 결과를 전체 점수순으로 조회. limit은 1~100 |
 
-`RunInput`은 UUID, 문자열 길이, 숫자 타입·유한값·범위, 시간대가 있는 시각과 기기 구분을 검증합니다. 잘못된 입력은 422, 미등록 사용자의 제출은 404, 기존 run_id에 다른 내용을 넣으면 409입니다. 이러한 검사는 형식과 중복을 처리하며 실제 플레이의 진위를 증명하지 않습니다. 브라우저 ID는 가명 식별자이며 인증된 계정이나 실제 사람을 뜻하지 않습니다.
+`RunInput`은 UUID, 문자열 길이, 숫자 타입·유한값·범위, 시간대가 있는 시각과 기기 구분을 검증합니다. 잘못된 입력은 422, 로컬 모드의 미등록 사용자 제출은 404, 기존 run_id에 다른 내용을 넣으면 409입니다. 공개 모드의 등록·시작·결과 제출과 개인 결과 조회는 해당 브라우저 Bearer가 필요하며, 잘못된 자격은 401, 기존 소유권 증명이 없는 UUID는 403입니다. 집계값·시간 검사는 실제 플레이의 진위를 증명하지 않습니다. 브라우저 ID는 가명 식별자이며 인증된 계정이나 실제 사람을 뜻하지 않습니다.
 
 현재 닉네임은 원문의 `Cc/Cf/Cs/Zl/Zp` 문자를 거부하고 앞뒤 공백 정리 후 Unicode 코드 포인트 2~12자로 제한합니다. 표시 가능한 공백·기호·이모지도 허용하며 이름이 같아도 다른 UUID는 다른 사용자입니다. 과거 결과의 `RunInput.nickname`은 기존 1~40자를 유지합니다. 결과 제출·동일 payload 재시도는 현재 이름을 갱신하지 않습니다. 랭킹은 `players.nickname`을 조인하고 `/api/runs`는 과거 결과의 이름을 반환합니다. 기존 DB 스키마와 행을 변환할 필요가 없습니다.
 
-`schema.sql`은 `players`·`runs`, UUID 기본키/외래키, 값 제약과 조회 인덱스를 정의합니다. 한 요청의 연결은 성공 시 커밋하고 오류 시 롤백합니다. `played_at`은 클라이언트가 제공한 시각이고 `received_at`은 DB가 추가한 수신 시각입니다. 초기화 SQL은 기존 데이터를 지우는 마이그레이션이 아닙니다.
+`schema.sql`은 기존 `players`·`runs`와 공개 모드의 `player_credentials`·`run_starts`, UUID 기본키/외래키, 값 제약과 조회 인덱스를 비파괴적으로 생성합니다. 기존 사용자·결과를 변환하거나 삭제하지 않습니다. 한 요청의 연결은 성공 시 커밋하고 오류 시 롤백합니다. `played_at`은 클라이언트가 제공한 시각이고 `received_at`은 DB가 추가한 수신 시각입니다.
 
 웹은 먼저 `PlayerStore.recordRun()`으로 로컬 결과를 보관합니다. 서버 모드에서는 `LocalServerSync`가 같은 run_id를 전송 대기열에 저장한 뒤 사용자 등록 → 결과 제출 → 공동 기록 조회를 수행합니다. 실패하면 로컬 기록을 유지하고 재시도 버튼·다음 접속·온라인 복귀에서 대기열을 다시 처리합니다. 서버에 연결되기 전의 과거 로컬 결과를 일괄 업로드하지 않습니다.
 
@@ -64,4 +67,4 @@ node tools/verify_local_backend.mjs "http://127.0.0.1:8000/?server=1"
 
 2026-11-26 닉네임 변경 검증은 API 14개·Node 45개와 실제 Chrome/Edge·직접 SQL 대조를 통과했습니다. 현재 이름 변경·같은 UUID와 기존 결과 보존·재접속·과거 대기 결과 재시도를 포함하며, 응답 유실 조건은 QA 대기열에 과거 payload를 넣어 모사했습니다. 상세 증거는 [BACKEND](../docs/BACKEND.md#2026-11-26-닉네임-변경-검증)에 있습니다.
 
-API의 값 검증과 DB 저장을 넘어선 플레이 증거 검증·인증/인가·공개 서버 운영·분석 파이프라인은 [TODO](../docs/TODO.md)의 향후 과제입니다. [전체 구조](../docs/ARCHITECTURE.md#로컬-api와-postgresql), [학습 로드맵](../docs/LEARNING_ROADMAP.md), [BACKEND](../docs/BACKEND.md)에서 호출 관계·학습 순서·운영 절차를 확인합니다.
+공개 보안 검사는 [test_public_api.py](tests/test_public_api.py), 실제 실행 결과는 [CHANGELOG](../docs/CHANGELOG.md)와 [BETA_RELEASE](../docs/BETA_RELEASE.md)를 확인합니다. 2026-11-29 실제 PostgreSQL API 27개·Node 52개·외부 공개 보안 17개 검사가 통과했습니다. Chrome·Edge·모바일 모사의 실제 Oracle API 저장 결과는 각각 SQL 1행과 대조했고 기존 사용자 2명·결과 3건을 보존했습니다. 최종 Pages 파일 확인·실물 휴대폰·콘솔 검증은 별도 판정합니다. [전체 구조](../docs/ARCHITECTURE.md#로컬-api와-postgresql), [학습 로드맵](../docs/LEARNING_ROADMAP.md), [BACKEND](../docs/BACKEND.md)에서 호출 관계·학습 순서·로컬 절차를 확인합니다.
