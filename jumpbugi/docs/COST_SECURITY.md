@@ -1,8 +1,26 @@
 # PAYG 과금·비용 보호 최종 점검
 
-**2026-11-29 재점검:** 5,000,000,000B 경고·10,000,000,000B 차단을 유지하고 계측 실패/stale 안전 대응을 설치했다. 실제 3회 수집 실패 차단·차단 상태 재부팅·정상 확인 후 명시적 복구를 검증했다. 월 TX 60,734,319B·계측 시차 약 38.6초, 디스크 여유 약 46.57GB를 관측했다. 재부팅 후 IPv4/IPv6 규칙의 저장본 일치·timer 활성·공개 API 제한(5r/s·burst 15, 전체 30r/s·연결 10·본문 4KiB)을 재확인했다. 비밀값 없는 증거는 Git 제외 `output/beta-cost-protection.json`과 [BETA_RELEASE](BETA_RELEASE.md)에 둔다. 새 OCI 자원·예산/Quota/IAM 변경은 없으며, 실제 청구액·무료 적용·Budget/Quota의 계정 상태는 **사용자 콘솔 확인 대기**다.
+**2026-11-29 재점검:** 5,000,000,000B 경고·10,000,000,000B 차단을 유지하고 계측 실패/stale 안전 대응을 설치했다. 실제 3회 수집 실패 차단·차단 상태 재부팅·정상 확인 후 명시적 복구를 검증했다. 월 TX 60,734,319B·계측 시차 약 38.6초, 디스크 여유 약 46.57GB를 관측했다. 재부팅 후 IPv4/IPv6 규칙의 저장본 일치·timer 활성·공개 API 제한(5r/s·burst 15, 전체 30r/s·연결 10·본문 4KiB)을 재확인했다. 비밀값 없는 증거는 Git 제외 `output/beta-cost-protection.json`과 [BETA_RELEASE](BETA_RELEASE.md)에 둔다. 새 OCI 자원·예산/Quota/IAM 변경은 없다. 사용자 콘솔 스크린샷과 후속 설명으로 아래 설정을 추가 확인했으며, 현재 비용은 아직 집계 전이라는 설명에 따라 실제 청구액·예상액·무료 적용 및 미노출 설정은 **미검증**으로 구분한다.
 
 Budget이 soft limit이며 경보 평가가 24시간 주기라는 [공식 안내](https://docs.oracle.com/en-us/iaas/Content/Billing/Concepts/budgetsoverview.htm), 계정 전체 무료 사용량을 확인해야 하는 [공식 가격표](https://www.oracle.com/cloud/price-list/), [Cost Analysis](https://docs.oracle.com/en-us/iaas/Content/Billing/Concepts/costanalysisoverview.htm)를 다시 확인했다. 이 서버의 낮은 송신량만으로 실제 무료 운영을 확정하지 않는다.
+
+## 2026-11-29 사용자 콘솔 화면으로 추가 확인한 범위
+
+사용자가 제공한 `055820`·`055827`·`055920`·`055928`·`060029`·`060111`·`060217` 시각의 스크린샷을 근거로 한다(파일명 기준 KST). 이미지를 편집하거나 계정 설정을 변경하지 않았다. 원본 이미지는 저장소에 복사하지 않으며 OCID·계정 식별정보·알림 주소는 문서에 전사하지 않는다.
+
+| 확인 대상 | 화면에서 확인한 내용 | 아직 확인하지 못한 내용 |
+| --- | --- | --- |
+| Budget | 화면의 예산 **활성**, 실제 지출 기준 **SG$1·SG$5·SG$10** 경보 규칙 3개. 사용자가 절대금액 조건·수신자 설정 완료·휴대폰 Gmail 수신 환경을 추가 확인 | 예산 총액·평가 기간·대상 범위, 실제 경보 발송/수신 시험, 마지막 평가·현재/예상 지출 |
+| Quota | 루트 컴파트먼트의 Quota 객체와 관리 화면에 표시된 정책 4줄: A1 OCPU 1, 메모리 6, boot/block 저장 50GB, 백업 수 5, 모두 `in tenancy` | 관리 화면 내용의 저장 여부·현재 실효 사용량. 금지된 새 자원 생성으로 강제 차단을 시험하지 않음 |
+| 선택한 볼륨 | **50GB**, 성능 기반 자동 조정·분리 볼륨 자동 조정·리전 간 복제 **해제**, 볼륨 그룹 없음 | VPU·무료 적용 표시, 계정 전체 볼륨·백업 합계·다른 리전 자원 |
+| 선택한 VM | **VM.Standard.A1.Flex, 1 OCPU·6GB** | 계정 전체 A1 월 누적 사용량·다른 자원의 무료 사용량 |
+| Cost Analysis | 표의 **합계 표시 SGD 0.00**. 보이는 UTC 11월 21~28일 행과 서비스 열도 0.00. 사용자는 후속 답변에서 **현재 비용이 아직 계산·집계되지 않았다**고 설명 | 집계 완료 후의 현재 비용·월말 예상액, 잘린 전체 조회 기간·필터·집계 최신 시각, 발행 청구서·실제 납부액 |
+
+화면의 `SGD 0.00`은 해당 조회의 표시 금액이며 **최종 청구 0원·월말 비용 0·계정 전체 무료 운영을 확정한 결과가 아니다**. Budget의 SG$1/5/10은 경보 임계값으로, 각각의 지출 강제 차단 한도가 아니다. [Oracle Budget 안내](https://docs.oracle.com/en-us/iaas/Content/Billing/Concepts/budgetsoverview.htm)
+
+표시된 Quota의 자원 이름·단위는 공식 사양과 대조했다. A1 OCPU/메모리와 `total-storage-gb`는 **가용성 도메인(AD)별**, `backup-count`는 **리전별** 범위다. `in tenancy`만으로 이 4개 값을 모든 리전의 전역 합산 상한이나 다른 모든 유료 서비스의 생성 금지로 해석하지 않는다. [Compute Quotas](https://docs.oracle.com/en-us/iaas/Content/Quotas/Concepts/resourcequotas_topic-Compute_Quotas.htm), [Block Volume Quotas](https://docs.oracle.com/en-us/iaas/Content/Quotas/Concepts/resourcequotas_topic-Block_Volume_Quotas.htm), [Quota 범위](https://docs.oracle.com/en-us/iaas/Content/Quotas/Concepts/quota_policy_syntax.htm)
+
+현재 판정은 **기존 설정·경보 수신자 일부 확인, 비용 필수 항목 전체는 미검증**이다. 수신자 설정·절대금액 조건은 사용자의 명시적 설명으로 확인했고 이메일 발송을 임의로 시험하지 않았다. 비용은 집계 완료 후 다시 조회해야 하며 예산 대상 범위·Quota 저장/실효 상태·계정 전체 무료 사용량처럼 아직 보이지 않은 값은 추정하지 않는다. 기존 설정을 완화하거나 추가 유료 자원을 만들지 않는다.
 
 ## 2026-11-28 당시 비용 검토 기록
 
