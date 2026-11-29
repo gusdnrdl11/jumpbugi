@@ -2,6 +2,8 @@
 
 `main.py`는 로컬 모드와 공개 API를 제공합니다. 로컬 모드는 정적 웹과 API를 같은 `127.0.0.1:8000` 출처로 제공하고 PostgreSQL에 브라우저 사용자·완료한 플레이 결과를 저장합니다. `/?server=1`로 접속하면 사용자별 최고 기록을 모은 공동 기록판을 표시합니다. 2026-11-29 사용자 승인으로 Oracle 공개 모드와 Nginx의 필요한 API 경로를 적용했습니다. 기존 checkout은 보존하고 별도 `/opt/jumpbugi-beta/` 릴리스에서 실행합니다. 최종 Pages 반영·미검증 항목은 [BETA_RELEASE](../docs/BETA_RELEASE.md), 배포·백업·복구 절차는 [CLOUD_DEPLOYMENT](../docs/CLOUD_DEPLOYMENT.md)를 따릅니다.
 
+현재 판정은 **소규모 학습용 베타 GO**입니다. 기술 9개와 사용자 OCI 콘솔 확인 2개 PASS이며, 사용자가 비용·무료 적용·Budget·Quota의 정상 여부를 확인했습니다. 구체적인 청구 금액은 전달받지 않아 0원이나 미래 비용 상한을 보장하지 않습니다.
+
 공개 모드는 `JUMPBUGI_PUBLIC=1`과 `JUMPBUGI_ALLOWED_ORIGINS=https://gusdnrdl11.github.io`를 사용합니다. 브라우저가 생성·보관한 32바이트 Bearer의 SHA-256 해시로 사용자 소유권을 검사하고 `/api/run-start`의 서버 시각, 결과 범위, 입력 크기와 요청 빈도를 제한합니다. 기존 무자격 UUID의 임의 등록을 허용하지 않으며 UUID나 기록을 자동으로 바꾸지 않습니다. 계정 시스템·게임 재연산·서버 이중화·분석 서비스 구축은 이번 학습용 베타 범위에서 제외합니다. [ops/](ops/README.md)는 적용 근거가 되는 운영 템플릿과 검사 절차이며 실행 상태는 배포 기록에서 구분합니다.
 
 웹의 닉네임 설정은 같은 브라우저 UUID의 현재 이름만 바꿉니다. 공동 기록판은 현재 이름을 표시하고, 이미 저장된 결과의 당시 이름·점수·run_id는 유지합니다. 화면의 개인 최고값은 서버 전체 집계와 구분한 브라우저 로컬 기록입니다.
@@ -67,4 +69,8 @@ node tools/verify_local_backend.mjs "http://127.0.0.1:8000/?server=1"
 
 2026-11-26 닉네임 변경 검증은 API 14개·Node 45개와 실제 Chrome/Edge·직접 SQL 대조를 통과했습니다. 현재 이름 변경·같은 UUID와 기존 결과 보존·재접속·과거 대기 결과 재시도를 포함하며, 응답 유실 조건은 QA 대기열에 과거 payload를 넣어 모사했습니다. 상세 증거는 [BACKEND](../docs/BACKEND.md#2026-11-26-닉네임-변경-검증)에 있습니다.
 
-공개 보안 검사는 [test_public_api.py](tests/test_public_api.py), 실제 실행 결과는 [CHANGELOG](../docs/CHANGELOG.md)와 [BETA_RELEASE](../docs/BETA_RELEASE.md)를 확인합니다. 2026-11-29 실제 PostgreSQL API 27개·Node 52개·외부 공개 보안 17개 검사가 통과했습니다. Chrome·Edge·모바일 모사의 실제 Oracle API 저장 결과는 각각 SQL 1행과 대조했고 기존 사용자 2명·결과 3건을 보존했습니다. 최종 Pages 파일 확인·실물 휴대폰·콘솔 검증은 별도 판정합니다. [전체 구조](../docs/ARCHITECTURE.md#로컬-api와-postgresql), [학습 로드맵](../docs/LEARNING_ROADMAP.md), [BACKEND](../docs/BACKEND.md)에서 호출 관계·학습 순서·로컬 절차를 확인합니다.
+공개 보안 검사는 [test_public_api.py](tests/test_public_api.py), 실제 실행 결과는 [CHANGELOG](../docs/CHANGELOG.md)와 [BETA_RELEASE](../docs/BETA_RELEASE.md)를 확인합니다. 2026-11-29 실제 PostgreSQL API 27개·외부 공개 보안 18개가 통과했습니다. Chrome·Edge·모바일 모사의 실제 Oracle API 저장 결과는 각각 SQL 1행과 대조했고, 공개 이후 실물 휴대폰 6결과도 각 1행·이름 변경·재접속·원래 데이터 보존을 확인했습니다. 이후 랭킹 UI `6215829`의 Node 57개·공개 브라우저 48개 및 사용자 실물폰 로딩 확인은 조회·표시 검사이며 새 결과의 저장 시험과 구분합니다.
+
+Nginx에는 IP별 5r/s·burst 15, 전체 30r/s·burst 60, IP별 연결 10·본문 4KiB를 적용했습니다. 실제 연결 10개 유지 뒤 11번째 429도 확인했습니다. 같은 교내 NAT의 학생들이 IP 제한을 공유하므로 소규모 순차 참여로 시작합니다. 기존 월 5GB 경고·10GB 웹 차단은 VM·볼륨·다른 서비스의 비용 상한이 아닙니다.
+
+[ops 자동 백업](ops/README.md#postgresql-백업과-복구-검사)은 매일 04:00 KST·7일 초과분 정리와 최근 유효 2개 보존·gzip 압축·SHA256·전체 해독·1GB 여유 검사와 비밀 없는 journal 로그를 운영에 적용했습니다. 20:03 KST 첫 실행·독립 복원과 20:05 재부팅 뒤 timer·데이터·기존 보호 보존을 확인했습니다. Linux 삭제·실패 경계 17개도 PASS이며 첫 정시 실행인 11월 30일 04:00 KST는 아직 관측하지 않았습니다. 서버 밖 사본과 정기 독립 복원은 계속 관리해야 합니다. [전체 구조](../docs/ARCHITECTURE.md#로컬-api와-postgresql), [학습 로드맵](../docs/LEARNING_ROADMAP.md), [BACKEND](../docs/BACKEND.md)에서 호출 관계·학습 순서·로컬 절차를 확인합니다.

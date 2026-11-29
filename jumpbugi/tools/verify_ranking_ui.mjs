@@ -56,16 +56,17 @@ const preload = `(() => {
   localStorage.removeItem('jumpbugi.web.v1.pending');
   localStorage.removeItem('jumpbugi.web.v1.cloud-pending');
   const probe = window.__RANK_UI_PROBE__ = {localFlash:false, changes:0, generation:Math.random().toString(36)};
+  const localNamePattern = ${liveReadOnly ? '/로컬잔상/' : '/로컬잔상|TestCat/'};
   new MutationObserver(records => {
     for (const record of records) {
       const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
       if (target?.id === 'ranking-list' || target?.closest?.('#ranking-list')) {
         probe.changes++;
-        if ([...record.addedNodes].some(node => /로컬잔상|TestCat/.test(node.textContent || '')))
+        if ([...record.addedNodes].some(node => localNamePattern.test(node.textContent || '')))
           probe.localFlash = true;
       }
     }
-    if (/로컬잔상|TestCat/.test(document.querySelector('#ranking-list')?.textContent || ''))
+    if (localNamePattern.test(document.querySelector('#ranking-list')?.textContent || ''))
       probe.localFlash = true;
   }).observe(document, {subtree:true, childList:true, characterData:true});
 })();`;

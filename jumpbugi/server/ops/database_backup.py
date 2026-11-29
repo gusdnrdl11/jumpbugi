@@ -7,12 +7,15 @@ jumpbugi_restore_check_<uuid> database, and never restores into the live DB.
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
+import stat
 import subprocess
 import sys
 import uuid
@@ -20,6 +23,11 @@ import uuid
 
 DIRECTORY = Path('/var/lib/jumpbugi-backups')
 PG_BIN = Path('/usr/lib/postgresql/16/bin')
+MANAGED_BY = 'jumpbugi.database_backup.v1'
+MIN_FREE_BYTES = 1_000_000_000
+RETENTION_DAYS = 7
+MIN_BACKUPS = 2
+ARCHIVE_NAME = re.compile(r'jumpbugi-(\d{8}T\d{6}Z)-[0-9a-f]{32}\.dump')
 
 
 def safe_environment():
@@ -36,64 +44,201 @@ def checked_run(arguments, **options):
     return result
 
 
-def backup():
-    import psycopg
-    from psycopg import sql
-    from psycopg.conninfo import conninfo_to_dict
+def sync_directory():
+    if os.name == 'posix':
+        descriptor = os.open(DIRECTORY, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
 
-    source = os.environ.get('DATABASE_URL')
-    if not source:
-        raise RuntimeError('DATABASE_URL must be supplied by the service environment.')
-    params = conninfo_to_dict(source)
-    mapping = {'host': 'PGHOST', 'hostaddr': 'PGHOSTADDR', 'port': 'PGPORT',
-               'dbname': 'PGDATABASE', 'user': 'PGUSER', 'password': 'PGPASSWORD',
-               'sslmode': 'PGSSLMODE', 'sslrootcert': 'PGSSLROOTCERT',
-               'sslcert': 'PGSSLCERT', 'sslkey': 'PGSSLKEY', 'options': 'PGOPTIONS',
-               'connect_timeout': 'PGCONNECT_TIMEOUT', 'passfile': 'PGPASSFILE',
-               'channel_binding': 'PGCHANNELBINDING', 'service': 'PGSERVICE'}
-    if params.keys() - mapping.keys():
-        raise RuntimeError('Review unsupported libpq connection options before backup.')
-    environment = safe_environment()
-    environment.update({mapping[key]: value for key, value in params.items()})
-    environment.setdefault('PGCONNECT_TIMEOUT', '5')
-    os.umask(0o077)
-    DIRECTORY.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if DIRECTORY.is_symlink() or DIRECTORY.stat().st_mode & 0o077:
-        raise RuntimeError('Backup directory must be a private, nonsymlink directory.')
-    if shutil.disk_usage(DIRECTORY).free < 1_000_000_000:
+
+def check_free_space():
+    free = shutil.disk_usage(DIRECTORY).free
+    if free < MIN_FREE_BYTES:
         raise RuntimeError('Less than 1 GB free; resolve backup capacity before retrying.')
-    stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-    archive = DIRECTORY / f'jumpbugi-{stamp}-{uuid.uuid4().hex}.dump'
-    partial = archive.with_suffix('.partial')
-    completed = False
+    return free
+
+
+@contextmanager
+def backup_lock():
+    import fcntl  # The deployed backup job runs on Linux.
+
+    descriptor = os.open(DIRECTORY / '.backup.lock',
+                         os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(descriptor, 'a') as lock:
+        if not stat.S_ISREG(os.fstat(lock.fileno()).st_mode):
+            raise RuntimeError('Backup lock must be a regular file.')
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
+def atomic_manifest(path, manifest):
+    temporary = path.with_suffix('.json.partial')
     try:
-        with psycopg.connect(source, connect_timeout=5) as connection:
-            connection.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
-            snapshot = connection.execute('SELECT pg_export_snapshot()').fetchone()[0]
-            tables = connection.execute(
-                "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename"
-            ).fetchall()
-            counts = {name: connection.execute(sql.SQL('SELECT count(*) FROM public.{}').format(
-                sql.Identifier(name))).fetchone()[0] for (name,) in tables}
-            # The exporter transaction stays open until pg_dump exits, so the
-            # manifest counts and dump share the exact same MVCC snapshot.
-            checked_run([str(PG_BIN / 'pg_dump'), '--format=custom', '--no-owner',
-                         '--no-privileges', '--snapshot', snapshot, '--file', str(partial)],
-                        env=environment, stdout=subprocess.DEVNULL, timeout=540)
-        with partial.open('rb') as stream:
-            checksum = hashlib.file_digest(stream, 'sha256').hexdigest()
-        checked_run([str(PG_BIN / 'pg_restore'), '--list', str(partial)],
-                    env=safe_environment(), stdout=subprocess.DEVNULL, timeout=30)
-        partial.replace(archive)
-        manifest = {'created_at': datetime.now(timezone.utc).isoformat(),
-                    'archive': archive.name, 'sha256': checksum, 'public_table_counts': counts}
-        archive.with_suffix('.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
-        completed = True
-        # Filename and aggregate count only; no DSN, passwords, token hashes or rows.
-        print(json.dumps({'backup': archive.name, 'tables': len(counts), 'status': 'ok'}))
+        with temporary.open('x', encoding='utf-8') as stream:
+            json.dump(manifest, stream, indent=2)
+            stream.write('\n')
+            stream.flush()
+            os.fsync(stream.fileno())
+        temporary.chmod(0o600)
+        temporary.replace(path)
+        sync_directory()
     finally:
-        if not completed and partial.exists():
-            partial.unlink()
+        temporary.unlink(missing_ok=True)
+
+
+def valid_managed_backup(archive):
+    """Return a verified managed pair; preserve all unknown or damaged files."""
+    archive = Path(archive)
+    match = ARCHIVE_NAME.fullmatch(archive.name)
+    manifest_path = archive.with_suffix('.json')
+    try:
+        if (not match or archive.parent.resolve() != DIRECTORY.resolve()
+                or archive.is_symlink() or manifest_path.is_symlink()
+                or not stat.S_ISREG(archive.stat().st_mode)
+                or not stat.S_ISREG(manifest_path.stat().st_mode)):
+            return None
+        manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+        if (manifest.get('managed_by') != MANAGED_BY
+                or manifest.get('archive') != archive.name
+                or manifest.get('integrity_verified') is not True
+                or manifest.get('compression') != 'gzip:6'
+                or not re.fullmatch(r'[0-9a-f]{64}', manifest.get('sha256', ''))):
+            return None
+        created = datetime.fromisoformat(manifest['created_at'])
+        if (created.utcoffset() != timedelta(0)
+                or created.strftime('%Y%m%dT%H%M%SZ') != match.group(1)):
+            return None
+        counts = manifest.get('public_table_counts')
+        if not isinstance(counts, dict) or not counts or any(
+                not isinstance(name, str) or isinstance(value, bool)
+                or not isinstance(value, int) or value < 0 for name, value in counts.items()):
+            return None
+        with archive.open('rb') as stream:
+            checksum = hashlib.file_digest(stream, 'sha256').hexdigest()
+        return (created, manifest) if checksum == manifest['sha256'] else None
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return None
+
+
+def prune_backups(now):
+    """Run under backup_lock only AFTER a new backup passes all integrity checks.
+
+    Only direct, regular, verified managed pairs in DIRECTORY are eligible.
+    Never inspect or delete the earlier /var/backups/jumpbugi/verified-* backups.
+    """
+    if now.tzinfo is None:
+        raise ValueError('Retention requires a timezone-aware current time.')
+    pairs = []
+    for archive in DIRECTORY.iterdir():
+        verified = valid_managed_backup(archive)
+        if verified and verified[0] <= now:
+            pairs.append((verified[0], archive))
+    pairs.sort(key=lambda item: (item[0], item[1].name), reverse=True)
+    cutoff = now - timedelta(days=RETENTION_DAYS)
+    deleted = 0
+    for created, archive in pairs[MIN_BACKUPS:]:
+        if created < cutoff and valid_managed_backup(archive):
+            archive.unlink()
+            archive.with_suffix('.json').unlink()
+            deleted += 1
+    if deleted:
+        sync_directory()
+    return {'deleted': deleted, 'retained': len(pairs) - deleted}
+
+
+def backup():
+    stage = 'preflight'
+    try:
+        import psycopg
+        from psycopg import sql
+        from psycopg.conninfo import conninfo_to_dict
+
+        source = os.environ.get('DATABASE_URL')
+        if not source:
+            raise RuntimeError('DATABASE_URL must be supplied by the service environment.')
+        params = conninfo_to_dict(source)
+        mapping = {'host': 'PGHOST', 'hostaddr': 'PGHOSTADDR', 'port': 'PGPORT',
+                   'dbname': 'PGDATABASE', 'user': 'PGUSER', 'password': 'PGPASSWORD',
+                   'sslmode': 'PGSSLMODE', 'sslrootcert': 'PGSSLROOTCERT',
+                   'sslcert': 'PGSSLCERT', 'sslkey': 'PGSSLKEY', 'options': 'PGOPTIONS',
+                   'connect_timeout': 'PGCONNECT_TIMEOUT', 'passfile': 'PGPASSFILE',
+                   'channel_binding': 'PGCHANNELBINDING', 'service': 'PGSERVICE'}
+        if params.keys() - mapping.keys():
+            raise RuntimeError('Review unsupported libpq connection options before backup.')
+        environment = safe_environment()
+        environment.update({mapping[key]: value for key, value in params.items()})
+        environment.setdefault('PGCONNECT_TIMEOUT', '5')
+        os.umask(0o077)
+        DIRECTORY.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if (DIRECTORY.is_symlink() or not DIRECTORY.is_dir()
+                or DIRECTORY.stat().st_mode & 0o077):
+            raise RuntimeError('Backup directory must be a private, nonsymlink directory.')
+        stage = 'lock'
+        with backup_lock():
+            stage = 'free_space'
+            check_free_space()
+            created = datetime.now(timezone.utc)
+            stamp = created.strftime('%Y%m%dT%H%M%SZ')
+            archive = DIRECTORY / f'jumpbugi-{stamp}-{uuid.uuid4().hex}.dump'
+            partial = archive.with_suffix('.partial')
+            completed = False
+            try:
+                stage = 'snapshot'
+                with psycopg.connect(source, connect_timeout=5) as connection:
+                    connection.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+                    connection.execute("SET LOCAL statement_timeout = '30s'")
+                    snapshot = connection.execute('SELECT pg_export_snapshot()').fetchone()[0]
+                    tables = connection.execute(
+                        "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename"
+                    ).fetchall()
+                    counts = {name: connection.execute(sql.SQL('SELECT count(*) FROM public.{}').format(
+                        sql.Identifier(name))).fetchone()[0] for (name,) in tables}
+                    # Keep the exporter transaction open until pg_dump exits.
+                    stage = 'dump'
+                    checked_run([str(PG_BIN / 'pg_dump'), '--format=custom', '--compress=gzip:6',
+                                 '--no-owner', '--no-privileges', '--lock-wait-timeout=10s',
+                                 '--snapshot', snapshot, '--file', str(partial)],
+                                env=environment, stdout=subprocess.DEVNULL, timeout=240)
+                stage = 'integrity'
+                partial.chmod(0o600)
+                with partial.open('rb+') as stream:
+                    checksum = hashlib.file_digest(stream, 'sha256').hexdigest()
+                    os.fsync(stream.fileno())
+                checked_run([str(PG_BIN / 'pg_restore'), '--list', str(partial)],
+                            env=safe_environment(), stdout=subprocess.DEVNULL, timeout=30)
+                # Read/decompress the whole archive without connecting to any DB.
+                # Listing its table of contents alone does not read table data.
+                checked_run([str(PG_BIN / 'pg_restore'), '--file', os.devnull, str(partial)],
+                            env=safe_environment(), stdout=subprocess.DEVNULL, timeout=240)
+                stage = 'free_space'
+                free = check_free_space()
+                stage = 'manifest'
+                partial.replace(archive)
+                manifest = {'managed_by': MANAGED_BY, 'created_at': created.isoformat(),
+                            'archive': archive.name, 'sha256': checksum,
+                            'compression': 'gzip:6', 'integrity_verified': True,
+                            'public_table_counts': counts}
+                atomic_manifest(archive.with_suffix('.json'), manifest)
+                if valid_managed_backup(archive) is None:
+                    raise RuntimeError('Published backup and manifest integrity check failed.')
+                completed = True
+                stage = 'retention'
+                retention = prune_backups(datetime.now(timezone.utc))
+                # No DSN, passwords, token hashes, table names or row contents.
+                print(json.dumps({'event': 'backup', 'backup': archive.name, 'tables': len(counts),
+                                  'status': 'ok', 'compression': 'gzip:6', 'sha256_verified': True,
+                                  'free_bytes': free, 'retention': retention}), flush=True)
+            finally:
+                if not completed:
+                    partial.unlink(missing_ok=True)
+                    archive.unlink(missing_ok=True)
+                    archive.with_suffix('.json').unlink(missing_ok=True)
+    except Exception as error:
+        print(json.dumps({'event': 'backup', 'status': 'failed', 'stage': stage,
+                          'error_type': type(error).__name__}), file=sys.stderr, flush=True)
+        raise
 
 
 def verify(archive):

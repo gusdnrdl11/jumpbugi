@@ -1,5 +1,108 @@
 # PAYG 과금·비용 보호 최종 점검
 
+**2026-11-29 20:05 운영 보완:** 기존 VM 디스크에 매일 **04:00 KST 자동 압축 백업·7일 관리 보관**을 적용했다. 첫 백업·독립 복원·Linux 정책 17개 검사와 재부팅 복귀를 확인했고 기존 guard·방화벽·앱 설정 해시는 유지됐다. 새 OCI 유료 자원은 만들지 않았다. 다음 정시 실행은 11월 30일 04시 예정이며 운영 상세는 [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md)를 따른다. 아래 19:46 GO 판정은 유지하며 수동 백업의 한계는 이제 **같은 디스크의 자동 백업·외부 사본 없음**으로 갱신한다.
+
+## 2026-11-29 19:46 남은 검증 완료와 최종 판정
+
+**최종 판정: GO — 소규모 학습용 베타를 시작하기에 적합하다.** 기존 PASS 8개는 수정·재시험하지 않았다. 동시 연결 거부를 직접 확인했고, 콘솔 항목은 사용자의 직접 확인을 근거로 완료했다. 11개 항목의 완료 판정은 **기술 검증 PASS 9개 + 사용자 콘솔 확인 PASS 2개**, 확인된 FAIL은 없다.
+
+사용자는 안내한 비용·무료 적용·Budget·Quota 확인 요청에 **“정상 모두 확인됐음”**이라고 답했다. 이는 **사용자 콘솔 확인 결과**이며 에이전트가 청구 계정에 직접 접속한 결과가 아니다. 구체적인 실제 청구액·forecast 숫자와 비용 데이터 기준 시각은 전달받지 않아 수치 자체는 미기록/미확인으로 남긴다. 청구 0원이나 미래 비용 상한을 확정하지 않는다. 아래 19:23의 비용·정책 미확인 판정은 이 후속 확인 전의 기록이다.
+
+| 남았던 항목 | 최종 판정 | 근거 |
+| --- | --- | --- |
+| 1. 사양·예상 비용·무료 적용 | **PASS(사용자 콘솔 확인)** | 사양·조건부 공시 계산은 기존 근거를 유지하고, 실제 비용·무료 적용의 정상 여부는 사용자의 직접 콘솔 확인으로 완료했다. 구체적인 금액·기준 시각을 새로 만들어 기록하지 않는다. |
+| 2. Budget·Quota 적용 | **PASS(사용자 콘솔 확인)** | 사용자가 아래 범위·경보·저장 정책·사용량을 모두 정상 확인했다고 답했다. 정책 변경·새 자원 생성 시험은 하지 않았다. |
+| 8. 요청률·동시 연결·요청 크기 | **PASS** | 기존 요청률·본문 검사에 더해 19:46:23 KST 운영 Nginx 내부 루프백에서 연결 10개 유지 후 11번째 429 및 연결 제한 zone 로그 1건을 확인했다. 요청률 제한 로그는 0건이다. |
+
+### 콘솔에서 확인할 항목과 정상 기준
+
+사용자가 직접 조회할 기준이다. 예산·Quota·자원을 변경하거나 강제 경보/자원 생성 시험을 할 필요는 없다.
+
+| 콘솔 항목 | 정상 판단 기준 |
+| --- | --- |
+| Cost Analysis / Invoices | 당월 전체 리전·컴파트먼트, 통화·데이터 기준 시각·집계 상태·현재 비용·월말 예상액·청구서 유무를 확인한다. 설명되지 않는 유료 SKU가 없고 실제 금액이 운영자가 허용한 범위여야 한다. 미집계·청구서 없음은 0원 확정 근거가 아니다. |
+| 무료 혜택 / 전체 자원 | Home Region과 계정 전체 A1 누적 사용량·boot/block·백업 합계가 실제 구독의 무료 적용 범위와 일치해야 한다. 볼륨 VPU·자동 조정·복제, 다른 리전/서비스에도 의도하지 않은 유료 자원이 없어야 한다. |
+| Budgets | 의도한 대상 범위·기간에서 기존 **SG$1·5·10 실제 지출·절대금액 경보**가 활성이고 수신자가 정확해야 한다. 최근 평가 시각도 확인한다. 경보는 지출 강제 차단이 아니다. |
+| Quota Policies / Limits, Quotas and Usage | 기존 저장 정책의 A1 **1 OCPU·6GB**, 볼륨 **50GB**, 백업 **5개**와 현재 사용량·대상 범위가 일치해야 한다. CPU·메모리·용량은 AD별, 백업 수는 리전별이므로 전역 합산 상한으로 해석하지 않는다. |
+
+정책의 의미와 범위는 [Budgets](https://docs.oracle.com/en-us/iaas/Content/Billing/Concepts/budgetsoverview.htm), [Compute quotas](https://docs.oracle.com/en-us/iaas/Content/Quotas/Concepts/resourcequotas_topic-Compute_Quotas.htm), [Block quotas](https://docs.oracle.com/en-us/iaas/Content/Quotas/Concepts/resourcequotas_topic-Block_Volume_Quotas.htm)를 따른다.
+
+### 동시 연결 거부의 안전한 실제 검증
+
+[verify_connection_limit.py](../tools/verify_connection_limit.py)를 SSH stdin으로 실행했다. 새 프로그램·서비스를 서버에 설치하지 않았다. 운영 중인 Nginx의 기존 `limit_conn ... 10`, 거부 429, `proxy_request_buffering on`, 본문 대기 10초를 해당 검사의 사전 조건으로 읽었다. 일반 사용자의 공인 IP 및 통상적인 localhost 요청과 분리하기 위해 서버 내부 **127.0.0.2 → 127.0.0.1:443**에서 실행했다.
+
+- HTTP/1.1 헤더를 완성한 요청을 **0.32초 이상 간격**으로 보냈다. `Content-Length: 4` 중 본문은 각각 **1byte**만 전송해 Nginx에서 대기시켰으며, 전체 본문을 API로 보내지 않았다.
+- 처음 **10개는 응답 없이 유지**, **11번째는 429**였다. 고유 시험 표식·루프백 IP에 대응하는 새 오류 로그에서 `jumpbugi_connections`의 **연결 제한 1건**, **요청률 제한 0건**을 확인해 요청률 429와 구분했다.
+- 총 **11요청**, 동시 연결 최대 **11개**, 전체 **3.3819초**. 전송한 HTTP 응용 데이터 **1,892B**, 읽은 응답 **371B**이며 TLS/SSH 부가 데이터는 이 수치에 포함하지 않는다. 외부 시험 HTTP 요청은 0회다.
+- 전체 본문·인증 정보·DB 연결은 0건이며, 본문 버퍼링 때문에 API 미전달로 판단했다. 기존 DB를 다시 조회해 시험한 결과는 아니다. 성공·실패 모두 모든 소켓을 닫고 7초 안전 종료를 두었다. 실제 결과에서도 모든 소켓 종료를 확인했다.
+- 설정·서비스·방화벽·한도·데이터는 변경하지 않았다. 동시 연결만 검사했으며 기존 PASS 8개의 검증을 반복하지 않았다.
+
+비밀값·사용자 행·원시 로그 없는 결과는 Git 제외 `output/beta-connection-limit-verification.json`이다. 이 검사는 **운영 Nginx의 연결 제한**을 검증하며 OCI 네트워크 한도나 부하 수용 인원을 검증한 결과는 아니다. 연결의 계수 조건과 본문 버퍼링은 [Nginx limit_conn](https://nginx.org/en/docs/http/ngx_http_limit_conn_module.html), [proxy_request_buffering](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_request_buffering)을 따른다.
+
+### 기존 저장 증거와 운영 범위
+
+PC Chrome·Edge와 모바일 모사의 각각 1건, 실물 모바일의 6건에 대한 점수·저장 생존시간·시각·중복 여부를 [BETA_RELEASE의 저장 검증 상세](BETA_RELEASE.md)에 보완했다. 기존 브라우저/SQL 자료를 재정리했으며 새 플레이·전송·DB 쓰기 검사를 하지 않았다. 19:39의 새 랭킹 UI GET·실물 휴대폰 로딩 확인은 저장 재시험과 구분한다.
+
+GO는 **소규모·입장 시점을 나누는 학습용 베타**에 한한다. 공용 IP의 요청/연결 제한 공유, 계측 지연에 따른 10GB 초과 가능성, 웹 중단 뒤 남는 VM·볼륨·다른 송신 비용, 같은 디스크의 백업과 완전한 점수 위변조 검증 부재는 기존 한계로 유지한다. 백업은 20:03부터 자동화했지만 서버 밖 사본은 아직 없다. 정상 기준을 벗어나는 비용이나 오류가 나타나면 모집을 보류하고 원인을 확인한다. 과금 보호 완화·유료 자원·새 게임 기능을 추가하지 않았다.
+
+## 2026-11-29 19:23 베타 전 최초 판정
+
+**당시 판정: NO-GO — 학생 대상 베타 시작 보류. PASS 8개, FAIL 0개, 미확인 3개였다.** 기존 운영 보호·백업 복원·플레이 저장의 실패는 확인되지 않았지만, 당시에는 필수 비용 확인과 동시 접속 제한의 동작 검증이 남아 있었다. 이후 결과는 위 19:46 최종 판정을 따른다.
+
+이번 직접 조회 시각은 **19:18:07~19:23:47 KST**다. 기존 증거와 현재 읽기 전용 조회를 대조했다. 추가 클라우드 자원 생성, Budget/Quota 변경, 관리자 설정 변경, 서비스 reload/restart·재부팅, 운영 DB 쓰기·삭제, 실제 대량 트래픽은 실행하지 않았다. 기존 실제 차단·재부팅·복원·기기 플레이 시험은 반복하지 않았다. HTTPS 확인은 공개 파일 7개와 health 1개의 GET으로 제한했다.
+
+사용자는 이번에 **현재 집계된 비용이 없고 외부에 공개하지 않았다**고 설명했다. 따라서 실제 청구액·월말 예상액·무료 적용 여부를 새로 확인한 것으로 취급하지 않는다. 한편 이번 직접 GET에서 공식 Pages와 Oracle HTTPS health가 모두 200을 반환했다. 학생에게 주소를 공지했는지와 별개로 현재 인터넷에서 접근할 수 있는 상태다. 이번 점검이 새 공개 배포를 수행한 것은 아니다.
+
+### 필수 11개 항목
+
+`PASS`는 아래에 적은 범위에서 증거가 충분함, `FAIL`은 요구 동작의 실패 확인, `미확인`은 필수 하위 항목의 증거 부족을 뜻한다. 기존 검증은 당일 새 시험으로 표현하지 않는다.
+
+| 번호 | 검증 항목 | 판정 | 근거와 검증 경계 |
+| --- | --- | --- | --- |
+| 1 | Oracle 서버 사양·예상 월 비용 | **미확인** | 현재 IMDS에서 Osaka, `VM.Standard.A1.Flex`, **1 OCPU·6GB**, OS 디스크 **50GiB** 확인. 기존 콘솔의 선택 볼륨은 50GB 표시다. 무료 미적용·50GB Balanced 가정의 기본 비용은 **US$15.81~16.26/월**이며 실제 청구·계정 예상액·무료 적용은 미확인이다. |
+| 2 | 기존 Budget·Quota 유지 | **미확인** | 기존 사용자 콘솔 요약의 Budget 활성·SG$1/5/10 경보와 Quota 4줄은 확인 근거로 유지한다. 이번 직접 콘솔 조회는 없으며 예산 범위·평가 기간·최근 평가, Quota 저장·실효 사용량은 미확인이다. 정책은 변경하지 않았다. |
+| 3 | vnStat 정상 수집 | **PASS** | 19:18 조회: vnStat 2.12, `enp0s6`, enabled/active. UTC 11월 TX **120,809,316B(약 120.8MB)**, RX **407,889,493B**, 측정 시차 **187.68초**로 600초 기준 이내다. 감시·차단 timer enabled/active, 최근 실행 exit 0. |
+| 4 | 월 5GB 경고·10GB 자동 차단 | **PASS** | 운영 guard SHA256이 현재 검증 소스와 일치하고 5,000,000,000/10,000,000,000B를 유지한다. 경계값 모의 검사와 기존 실제 중단 경로 증거를 사용했다. 실제 10GB를 전송하지 않았다. 경고는 guard 출력·journal 수준이며 별도 이메일/휴대폰 알림 시험을 뜻하지 않는다. |
+| 5 | 수집 실패·오래된 데이터 대응 | **PASS** | 기존 없는 인터페이스 시험에서 오류 1→2→3과 실제 웹 차단 확인. 600초 초과 stale·월/형식 오류·카운터 후퇴·손상 상태는 정책 모의 검사 근거다. 현재 설치 소스 해시가 같고 최근 guard 실행도 성공했다. 오류·stale을 사용량 0으로 처리하지 않는다. |
+| 6 | 차단 후 SSH·PostgreSQL 유지 | **PASS** | 기존 실제 차단·재부팅 증거에서 SSH·PG active. 이번에도 SSH 접속·PG 읽기 전용 조회 성공, 두 서비스 active 확인. 웹 차단이 SSH/DB를 정지시키는 정책이 아니다. |
+| 7 | 재부팅 후 차단·방화벽 유지 | **PASS** | 기존 boot ID 변경·같은 latch·웹 시작 거부 증거를 사용했다. 현재 Nginx/API의 영구 latch 조건과 IPv4/IPv6 live=saved, `netfilter-persistent` 정상 상태를 재확인했다. 이번에는 재부팅하지 않았다. |
+| 8 | 요청 횟수·동시 접속·요청 크기 | **미확인** | 요청률·크기는 기존 소량 요청의 **429**, **4,097B→413** 증거가 있다. 현재 IP 5r/s·burst 15, 전체 30r/s·burst 60, IP 연결 제한 10, 본문 4KiB 설정을 재확인했다. **동시 처리 제한 10 초과 시의 거부 동작은 별도 검증 증거가 없다.** 요청률 429를 연결수 시험으로 대체하지 않는다. |
+| 9 | HTTPS 인증서 자동 갱신 상태 | **PASS** | 현재 TLS 검증을 생략하지 않은 HTTPS health 200. 갱신 timer enabled/active, 최근 자동 실행 **11/29 16:49:30 KST, exit 0**, 다음 예정 **11/30 04:01 KST**. 기존 dry-run 성공 기록과 차단을 존중하는 hook 해시 일치를 사용한다. 현재 인증서 만료 **12/5 12:34:33 KST**. 실제 새 인증서 자동 발급·교체 성공까지 관측한 것은 아니다. |
+| 10 | DB 백업·복구 가능성 | **PASS** | 기존 05:34 별도 임시 DB 복원·행 수 대조·운영 DB 보존 증거가 충분하다. 이번에 해당 설정 22,338B·dump 9,176B의 root 소유·0600·SHA256 일치를 재확인했다. 정기 backup timer는 미설치이며 서버 밖 사본·디스크 전체 소실 복구는 미확인이다. |
+| 11 | Pages 모바일·PC 플레이·실제 저장 | **PASS** | 기존 Chrome/Edge의 실제 Oracle 저장·SQL 대조, 사용자 실물 휴대폰 공식 주소 플레이·재접속·모바일 6결과 SQL 증거를 사용한다. 이번 공개 7파일이 당시 검증한 `0eb48b2`와 모두 일치한다. 현재 미배포 UI 수정본의 공개 검증으로 확대하지 않는다. |
+
+### 비용 해석과 남은 위험
+
+월 비용 **US$15.81(30일)/US$16.26(31일)**는 1 OCPU·6GB A1과 50GB Balanced 10 VPU의 **무료 혜택을 적용하지 않은 공시 단가 계산**이다. 세금·환율·송신·클라우드 백업·다른 자원을 제외하며 실제 청구액이나 비용 상한이 아니다. 무료 조건을 모두 충족하면 기본 구성 $0이 가능하지만 계정 전체 SKU·누적 사용량·홈 리전·볼륨 성능의 실제 적용은 콘솔 근거가 필요하다. [Oracle 공식 가격표](https://www.oracle.com/pl/a/ocom/docs/corporate/pricing/oracle-paas-and-iaas-global-price-list.pdf#page=55), [볼륨 성능](https://docs.oracle.com/en-us/iaas/Content/Block/Concepts/blockvolumeperformance.htm)
+
+현재 보호 정책으로 다음 위험까지 막을 수는 없다.
+
+- **Budget은 지출 차단 장치가 아니다.** 공식 평가 주기는 24시간이며 청구 데이터 지연도 있다. SG$1/5/10 경보가 그 금액에서 과금을 멈추게 하지 않는다. [Budgets](https://docs.oracle.com/en-us/iaas/Content/Billing/Concepts/budgetsoverview.htm), [Cost Analysis](https://docs.oracle.com/en-us/iaas/Content/Billing/Concepts/costanalysisoverview.htm)
+- **Quota는 계정 전체 금액 상한이 아니다.** 현재 화면의 A1 OCPU/메모리·볼륨 용량은 AD별, 백업 수는 리전별 범위이며 다른 서비스·shape·리전까지 전부 차단했다고 확인하지 않았다. [Compute quotas](https://docs.oracle.com/en-us/iaas/Content/Quotas/Concepts/resourcequotas_topic-Compute_Quotas.htm), [Block quotas](https://docs.oracle.com/en-us/iaas/Content/Quotas/Concepts/resourcequotas_topic-Block_Volume_Quotas.htm)
+- **웹 자동 차단 후에도 Compute·볼륨 비용은 남을 수 있다.** Nginx/FastAPI 정지는 OCI 인스턴스 할당·볼륨 보관 중지가 아니다. 다른 자원이 무료 사용량을 소진한 경우도 guard가 통제하지 못한다. [인스턴스 과금](https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/resource-billing-stopped-instances.htm)
+- **10GB는 정확한 송신 상한이 아니다.** vnStat 저장 지연·60초 timer·차단 처리 동안 초과 송신이 가능하다. SSH·백업 다운로드·다른 프로세스/NIC/리전의 송신과 이미 발생한 비용은 웹 차단으로 중단·취소되지 않는다.
+- **디스크 고갈·데이터 손실은 별도 위험이다.** 이번 여유 공간은 약 **46.56GB**지만 DB/WAL·로그·백업의 절대 증가 한도를 검증한 것은 아니다. 영구 차단 파일을 기록할 수 없는 수준의 고갈은 재부팅 후 차단 보장에도 영향을 준다. 현재 DB는 6사용자·14결과이며 재확인한 05:34 복원 검증 dump의 결과는 6건이다. 이후 결과까지 포함하는 백업·정기 실행·서버 밖 사본은 이번에 확인하지 않았다. 같은 디스크 백업은 그 디스크 소실을 견디지 못한다.
+
+교내 공용 IP에서는 학생들이 IP별 요청률·등록률·동시 처리 제한을 공유하므로 정상 참가자도 429를 받을 수 있다. Nginx 연결 제한은 접속자/학생 수가 아니라 헤더 수신을 마치고 처리 중인 요청을 기준으로 한다. 베타를 시작할 때는 소규모로 입장 시점을 나누며, 이를 이유로 보호 정책을 완화하지 않는다. [Nginx 연결 제한](https://nginx.org/en/docs/http/ngx_http_limit_conn_module.html)
+
+**GO 재판정에 필요한 범위:** 콘솔의 데이터 기준 시각·집계 상태·당월 비용·forecast 표시 여부·청구서 유무와 계정 전체 무료 적용을 확인하고, 기존 Budget의 범위·유효 상태 및 Quota의 저장·실효 상태를 확인한다. 동시 처리 제한은 별도의 격리 모의 검증 또는 DB 쓰기·설정 변경이 없는 소량 검사 증거가 필요하다. 인프라 증설이나 한도 완화는 요구하지 않는다. 현재 미배포 UI까지 출시하려면 그 변경의 배포 검증은 별도다.
+
+### 증거 위치
+
+이번 비밀값 없는 직접 조회는 Git 제외 파일에 보관했다.
+
+- `output/beta-final-cost-audit.json`: 19:18:07 KST, 읽기 전용 사양·vnStat·timer·요청 제한·DB 집계·디스크 상태.
+- `output/beta-final-cloud-audit.json`: 19:19:29 KST, 방화벽·인증서·갱신 timer·기존 백업 무결성·설치 소스 해시. `installed_sources`의 `/etc/dev-lab-guard.env` 미존재는 잘못 지정한 후보 경로의 조회이며, 실제 `/etc/jumpbugi/guard.env`의 미존재나 설정 실패를 뜻하지 않는다. 이 필드는 판정 근거에서 제외했다.
+- `output/beta-final-public-audit.json`: 19:23:47 KST, HTTPS GET 8회, 공개 7파일의 기존 검증판 일치·health 200. 브라우저·DB 쓰기 없음.
+- 기존 실제 차단·재부팅·복구: `output/beta-telemetry-block.json`, `beta-blocked-reboot.json`, `beta-recovery.json`.
+- 기존 복원·API·저장: `output/beta-postdeploy-backup.json`, `beta-api-verification.json`, `beta-candidate-sql.json`, `beta-mobile-user-verification.json` 및 [BETA_RELEASE](BETA_RELEASE.md).
+
+병렬 검토의 로컬 정책 검사 재실행은 **14 PASS·2 ERROR**였다. 두 오류는 복구 검사 임시 파일 접근의 Windows 샌드박스 `PermissionError`이며 권한 확대 재실행은 완료하지 않았다. 이번에 16개가 모두 재통과했다고 기록하지 않는다. 3~7번 판정은 기존 16개 PASS 기록·실제 운영 검증·현재 설치 SHA 일치를 근거로 하며 반복 실행을 추가하지 않았다. Certbot dry-run 성공도 기존 문서 기록을 사용했고 원시 dry-run 로그를 이번에 직접 재검증하지 않았다.
+
+아래는 같은 날 앞선 점검과 11월 28일 당시의 기록이다. 당시의 미적용·승인 대기 표현을 현재 운영 상태로 해석하지 않는다.
+
+## 2026-11-29 앞선 재점검과 콘솔 자료
+
 **2026-11-29 재점검:** 5,000,000,000B 경고·10,000,000,000B 차단을 유지하고 계측 실패/stale 안전 대응을 설치했다. 실제 3회 수집 실패 차단·차단 상태 재부팅·정상 확인 후 명시적 복구를 검증했다. 월 TX 60,734,319B·계측 시차 약 38.6초, 디스크 여유 약 46.57GB를 관측했다. 재부팅 후 IPv4/IPv6 규칙의 저장본 일치·timer 활성·공개 API 제한(5r/s·burst 15, 전체 30r/s·연결 10·본문 4KiB)을 재확인했다. 비밀값 없는 증거는 Git 제외 `output/beta-cost-protection.json`과 [BETA_RELEASE](BETA_RELEASE.md)에 둔다. 새 OCI 자원·예산/Quota/IAM 변경은 없다. 사용자 콘솔 스크린샷과 후속 설명으로 아래 설정을 추가 확인했으며, 현재 비용은 아직 집계 전이라는 설명에 따라 실제 청구액·예상액·무료 적용 및 미노출 설정은 **미검증**으로 구분한다.
 
 Budget이 soft limit이며 경보 평가가 24시간 주기라는 [공식 안내](https://docs.oracle.com/en-us/iaas/Content/Billing/Concepts/budgetsoverview.htm), 계정 전체 무료 사용량을 확인해야 하는 [공식 가격표](https://www.oracle.com/cloud/price-list/), [Cost Analysis](https://docs.oracle.com/en-us/iaas/Content/Billing/Concepts/costanalysisoverview.htm)를 다시 확인했다. 이 서버의 낮은 송신량만으로 실제 무료 운영을 확정하지 않는다.

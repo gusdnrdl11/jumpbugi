@@ -2,7 +2,19 @@
 
 최종 배포 상태와 PASS·FAIL·미검증 항목은 [학습용 베타 배포 관리본](BETA_RELEASE.md)에서 확인한다. 운영 절차는 [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md), 비용 확인 범위는 [COST_SECURITY](COST_SECURITY.md)에 둔다.
 
-상태: **2026-11-29 사용자 진행 승인 후 기존 Oracle 서버의 보호 설정 적용과 실제 차단·재부팅 유지·명시적 복구를 검증했다.** 로컬 연결·닉네임 보존과 아래 과거 날짜별 검증 기록은 당시 결과로 유지한다. 공개 API·Pages 연동, 실제 PC·휴대폰 플레이 저장, OCI 콘솔 확인의 최종 완료 여부는 위 관리본을 따른다.
+상태: **2026-11-29 소규모 학습용 베타 GO.** 기술 9개 PASS와 사용자 OCI 콘솔 확인 2개 PASS를 완료했다. 로컬 연결·닉네임 보존과 아래 과거 날짜별 검증 기록은 당시 결과로 유지한다. 구체적인 실제 청구액·예상액·비용 데이터 기준 시각은 전달받지 않았으므로 수치를 확정하지 않는다.
+
+## 2026-11-29 최신 공개판·저장·백업 상태
+
+공개 랭킹 UI `6215829`는 Pages 배포·공개 파일과 버전 URL 10개 일치·공개 브라우저 48개 검사·사용자 실물 휴대폰의 로딩 후 최신 기록 표시를 확인했다. 관련 Node 회귀 검사는 57개 PASS다. 서버 모드의 최초 로딩·오류 때 로컬 순위를 임시 공동 기록으로 표시하지 않고, 갱신·실패 중에는 같은 접속의 마지막 정상 서버 목록과 DOM을 유지한다.
+
+게임 저장은 기존 실측 근거를 유지한다. 05:25:35 KST SQL에서 Chrome·Edge·모바일 모사의 각 결과 1행, 06:04:57 KST SQL에서 사용자 실물 휴대폰 결과 6건 각각 1행과 원래 데이터 보존을 확인했다. 이름 변경·재접속 뒤 현재 이름과 과거 결과 이름도 보존했다. SCORE·TIME·저장 생존시간과 검사 조건은 [BETA_RELEASE](BETA_RELEASE.md)에 있으며, 이후 UI 조회 검사를 새 DB 쓰기 시험으로 간주하지 않는다.
+
+Nginx 요청률·본문 제한에 더해 연결 10개 유지 후 11번째 429를 확인했다. 비용·무료 적용·Budget·Quota는 사용자의 직접 콘솔 확인을 근거로 완료했다. 기존 5GB 경고·10GB 차단과 SSH·PostgreSQL 보존, 재부팅 후 보호 유지도 기존 근거를 따른다.
+
+`server/ops/database_backup.py`와 unit은 매일 04:00 KST, gzip:6 압축, SHA256·전체 해독 검사, 생성 전후 1GB 여유 검사와 성공 후 7일 초과분 정리·최근 유효 2개 보존을 운영에 적용했다. 실패하면 기존 백업을 정리하지 않고 비밀 없는 단계·오류 유형을 journal에 남긴다. Windows의 앞선 15 PASS·2 SKIP 이후 실제 Linux에서 심볼릭 링크를 포함한 경계 검사 **17개 PASS·SKIP 0**을 확인했다.
+
+**20:03:01 KST 설치·첫 실행·독립 복원 PASS**, **20:05:23 KST 재부팅 후 유지 PASS**다. 새 dump 10,773B와 manifest 0600·SHA256·전체 해독을 확인하고 별도 임시 DB에 복원해 사용자 7명·결과 22건·자격 5건·시작 19건을 대조했다. OID 확인 후 자체 임시 DB만 삭제했으며 운영 데이터와 기존 보호 설정은 유지됐다. 재부팅 후 SSH·Nginx·API·PostgreSQL·guard/monitor·backup timer는 정상이며 timer enabled·다음 실행 11월 30일 04:00 KST를 확인했다. 증거는 Git 제외 `output/daily-backup-installation.json`·`output/daily-backup-post-reboot.json`이다. **첫 정시 실행은 아직 관측하지 않았으며**, 서버 밖 사본과 정기 독립 복원은 [ops 절차](../server/ops/README.md#postgresql-백업과-복구-검사)에 따라 계속 관리한다.
 
 ## 2026-11-29 학습용 베타 범위와 운영 보호 검증
 
@@ -18,7 +30,7 @@
 | DB 보호 | 당일 새 백업의 임시 DB 복원 검증 PASS. 기존 운영 DB·UUID·과거 결과를 유지 |
 | 자동 검사 | 트래픽 보호 16개·Node 52개 PASS. 자동 검사와 실제 휴대폰 플레이는 구분 |
 
-이 표는 운영 보호 검증까지의 결과다. API 공개 경로·정확한 CORS·기본 악용 방지의 외부 최종 검증, Pages 반영 및 연동, 실제 PC·휴대폰 결과 저장과 OCI 콘솔의 청구·무료 사용량·예산/할당량 확인은 여기서 완료로 판정하지 않는다. 이후 결과는 [BETA_RELEASE](BETA_RELEASE.md)를 갱신한다.
+이 표는 당일 05시대 운영 보호 검증까지의 기록이다. 당시의 Node 52개 등 수치를 이후 결과로 바꾸지 않는다. API 외부 검사·Pages 반영·실제 PC와 휴대폰 저장·사용자 OCI 콘솔 확인의 이후 완료 결과는 위 최신 상태와 [BETA_RELEASE](BETA_RELEASE.md)를 따른다.
 
 ## 2026-11-28 공개 API 후보와 운영 경계
 
@@ -57,7 +69,7 @@ flowchart LR
     API --> Static["기존 web/ 정적 파일"]
 ```
 
-로컬 통합 모드는 `http://127.0.0.1:8000/?server=1`로 명시적으로 선택한다. FastAPI가 기존 `web/`를 같은 출처에서 제공하므로 브라우저는 DB에 직접 접속하지 않는다. 일반 정적 실행은 API 요청을 보내지 않으며 Pages 공개 연동 후보는 위 절과 구분한다. 로컬 PostgreSQL의 실제 데이터·계정 정보는 Git과 OneDrive 동기화 폴더 밖의 앱 데이터 영역에 둔다.
+로컬 통합 모드는 `http://127.0.0.1:8000/?server=1`로 명시적으로 선택한다. FastAPI가 기존 `web/`를 같은 출처에서 제공하므로 브라우저는 DB에 직접 접속하지 않는다. 일반 정적 실행은 API 요청을 보내지 않으며 Pages 공개 연동은 위 최신 운영 상태와 구분해 설명한다. 로컬 PostgreSQL의 실제 데이터·계정 정보는 Git과 OneDrive 동기화 폴더 밖의 앱 데이터 영역에 둔다.
 
 기존 `PlayerStore`가 만든 브라우저·프로필·출처별 UUID를 사용한다. Chrome과 Edge는 별도 저장소이므로 다른 ID를 갖는다. 이것은 익명 브라우저 구분이며 로그인·실명 사용자·기기 인증을 뜻하지 않는다. 브라우저 저장소 삭제/시크릿 프로필/주소 변경 시 다른 사용자로 취급될 수 있다.
 
@@ -116,8 +128,8 @@ Chrome과 Edge에서 **동일한** `http://127.0.0.1:8000/?server=1`을 연다. 
 
 | 파일 | 현재 책임 |
 | --- | --- |
-| [main.py](../server/main.py) | `create_app`, 입력 검증·API·요청별 DB 트랜잭션, 로컬 정적 제공, 공개 후보의 CORS·소유권·요청 제한·시간 검사 |
-| [schema.sql](../server/schema.sql) | players·runs와 공개 후보의 player_credentials·run_starts, 제약·인덱스의 비파괴적 생성 |
+| [main.py](../server/main.py) | `create_app`, 입력 검증·API·요청별 DB 트랜잭션, 로컬 정적 제공, 공개 모드의 CORS·소유권·요청 제한·시간 검사 |
+| [schema.sql](../server/schema.sql) | players·runs와 공개 모드의 player_credentials·run_starts, 제약·인덱스의 비파괴적 생성 |
 | [local.py](../server/local.py) | 로컬 바이너리 준비, DB 생명주기, 비밀 연결정보 주입, 실행·검사·저장 요약 |
 | [api.js](../web/src/api.js) | `serverConfiguration/isLocalServerMode`, `LocalServerSync`, 모드별 대기열·자격·시작 요청·재시도·공동 랭킹 |
 | [app.js](../web/src/app.js) | 기존 `finishRun()` 로컬 저장 후 비동기 전송, 상태·기록판 표시 |
@@ -151,7 +163,7 @@ Chrome과 Edge에서 **동일한** `http://127.0.0.1:8000/?server=1`을 연다. 
 
 ## API 계약
 
-로컬 모드의 경로는 같은 출처의 `/api` 아래다. 공개 후보는 별도 HTTPS API의 같은 경로를 사용하고 소유권·Origin·요청 제한을 추가한다. `players`와 `runs`의 ID는 UUID다.
+로컬 모드의 경로는 같은 출처의 `/api` 아래다. 공개 모드는 별도 HTTPS API의 같은 경로를 사용하고 소유권·Origin·요청 제한을 추가한다. `players`와 `runs`의 ID는 UUID다.
 
 | 요청 | 입력/조회 | 성공·실패 |
 | --- | --- | --- |
@@ -164,7 +176,7 @@ Chrome과 Edge에서 **동일한** `http://127.0.0.1:8000/?server=1`을 연다. 
 
 한 판 입력은 기존 로컬 기록과 같은 `player_id`, `nickname`, `run_id`, `score`, `survival_time`, `game_version`, `played_at`, `death_obstacle`, `max_speed`, `device_type`이다. 이때 `nickname`은 현재 이름 변경 입력과 다른 과거 결과의 1~40자 필드다. `played_at`은 시간대를 포함한 클라이언트 시각, `received_at`은 DB가 기록하는 수신 시각이다. 점수는 0~JavaScript 안전 정수 상한, 시간/속도는 유한한 비음수와 코드의 상한 범위다. 문자열 길이, 필수값·추가 필드·기기 구분을 검사한다. 잘못된 입력은 422이며 DB 오류 응답에 연결정보를 노출하지 않는다.
 
-공동 랭킹은 점수 내림차순 → 생존시간 내림차순 → 플레이시각 오름차순 → run_id 오름차순으로 결정한다. 한 사용자의 여러 판 중 같은 기준의 최고 한 판만 선택한다. 로컬 모드는 가명 ID를 아는 로컬 호출자가 그 ID로 요청할 수 있다. 공개 후보의 개인 조회·변경은 해당 Bearer를 검사하며 잘못된 자격은 401, 기존 소유권 증명이 없는 UUID는 403이다. 공개 경로·CORS·입력 제한의 전체 계약은 [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md)를 따른다.
+공동 랭킹은 점수 내림차순 → 생존시간 내림차순 → 플레이시각 오름차순 → run_id 오름차순으로 결정한다. 한 사용자의 여러 판 중 같은 기준의 최고 한 판만 선택한다. 로컬 모드는 가명 ID를 아는 로컬 호출자가 그 ID로 요청할 수 있다. 공개 모드의 개인 조회·변경은 해당 Bearer를 검사하며 잘못된 자격은 401, 기존 소유권 증명이 없는 UUID는 403이다. 공개 경로·CORS·입력 제한의 전체 계약은 [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md)를 따른다.
 
 ## PostgreSQL 데이터 모델
 
@@ -191,7 +203,7 @@ erDiagram
     }
 ```
 
-위 그림은 기존 플레이 데이터다. 공개 후보의 `player_credentials`는 players의 UUID에 해시 자격을 연결하고 `run_starts`는 같은 사용자·run_id의 서버 시작 시각을 보관한다. `players.nickname`은 현재 이름, `runs.nickname`은 당시 이름이며 닉네임 변경에서도 UUID·등록 시각·결과를 보존한다. SQL은 매개변수를 사용하고 요청마다 커밋·롤백·연결 종료를 수행한다. `CREATE ... IF NOT EXISTS`는 기존 데이터를 삭제하지 않는다. [실제 백업·별도 DB 복원](CLOUD_DEPLOYMENT.md)은 별도 승인을 받아 검증했으며 일일 자동화와 일반 스키마 이행 체계는 후속 범위다.
+위 그림은 기존 플레이 데이터다. 공개 모드의 `player_credentials`는 players의 UUID에 해시 자격을 연결하고 `run_starts`는 같은 사용자·run_id의 서버 시작 시각을 보관한다. `players.nickname`은 현재 이름, `runs.nickname`은 당시 이름이며 닉네임 변경에서도 UUID·등록 시각·결과를 보존한다. SQL은 매개변수를 사용하고 요청마다 커밋·롤백·연결 종료를 수행한다. `CREATE ... IF NOT EXISTS`는 기존 데이터를 삭제하지 않는다. [실제 백업·별도 DB 복원](CLOUD_DEPLOYMENT.md)은 별도 승인을 받아 검증했다. 일일 자동 백업의 소스·운영 적용 상태는 위 최신 상태와 ops 절차를 따르며 일반 스키마 이행 체계는 후속 범위다.
 
 ## 반복 검증 절차
 

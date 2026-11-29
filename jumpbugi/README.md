@@ -2,6 +2,8 @@
 
 점프부기는 장애물을 뛰어넘거나 아래로 달려 통과하는 러너입니다. Python/Pygame **HansungRun Pygame Prototype 1.0**과 HTML/CSS/JavaScript **점프부기 Web 0.1.0**을 함께 보관합니다. 두 버전의 실행과 점수 저장은 독립적입니다. Pygame 기준본은 라즈베리파이 이식과 게임 규칙 참고용으로 유지합니다.
 
+**2026-11-29 현재: 소규모 학습용 베타 GO.** 기술 검증 9개와 사용자 OCI 콘솔 확인 2개를 완료했습니다. [공식 웹 게임](https://gusdnrdl11.github.io/jumpbugi/)에는 랭킹 로딩 개선본 `6215829`를 반영했고, 최초 응답 전 로컬 순위를 노출하지 않습니다. 최신 판정·저장 증거·운영 한계는 [BETA_RELEASE](docs/BETA_RELEASE.md)에 모았습니다.
+
 Git 저장소 루트는 이 폴더의 상위입니다. 상위에는 `.github/`, `study/`, 저장소 README가 있고, 현재 `jumpbugi/`에는 게임과 문서를 둡니다. 저장소는 [개인 jumpbugi](https://github.com/gusdnrdl11/jumpbugi)와 [튜터링 jumpbugi](https://github.com/hansung-tutoring/jumpbugi)이며 기존 문서 기준 기본 브랜치는 `main`입니다.
 
 ## 실행
@@ -42,11 +44,13 @@ Pygame은 `python -B desktop_prototype/main.py`, `desktop_prototype/` 안에서 
 jumpbugi/
 ├── desktop_prototype/     Pygame 소스 11개, 기존 모듈 경계 유지
 ├── web/                   독립 웹 게임·실행 자산·Node 검사·개발 서버
-├── server/                 FastAPI·PostgreSQL·로컬 도구·공개 배포 후보 설정
+├── server/                 FastAPI·PostgreSQL·로컬 도구·운영 설정과 검사
 ├── docs/
 │   ├── ARCHITECTURE.md     현재 구조·실행·데이터 흐름
 │   ├── BACKEND.md          로컬 API·DB 실행·스키마·검증·재개 기록
-│   ├── CLOUD_DEPLOYMENT.md Oracle Cloud 점검·공개 전환 후보·운영 절차
+│   ├── CLOUD_DEPLOYMENT.md Oracle Cloud 적용·점검·백업·운영 절차
+│   ├── BETA_RELEASE.md     학습용 베타의 최신 판정·실제 저장 증거
+│   ├── COST_SECURITY.md    비용·트래픽 보호·콘솔 확인과 남는 위험
 │   ├── CHANGELOG.md        완료 작업·당시 검증 이력
 │   ├── TODO.md             미완료 작업
 │   ├── GAME_IDEA.md        게임 기획·신규 아이디어
@@ -108,13 +112,15 @@ Pygame 기록은 `desktop_prototype.config.HIGH_SCORE_PATH`가 가리키는 `txt
 
 기록판의 닉네임 옆 **변경** 버튼에서 2~12자의 이름을 선택적으로 설정할 수 있습니다. 바꾸지 않으면 자동 생성 이름으로 바로 플레이합니다. 닉네임을 바꿔도 UUID·기존 결과·최고점수는 유지됩니다. 서버 공동 랭킹은 현재 이름을 표시하고 과거 결과는 당시 이름을 보존합니다. **이 브라우저 최고**와 서버 공동 기록은 저장 범위가 다르므로 점수가 다를 수 있습니다. 과거 로컬 기록을 일괄 업로드하지 않습니다.
 
-웹은 [개인 GitHub Pages](https://gusdnrdl11.github.io/jumpbugi/)에 배포되어 있습니다(2026-11-28 HTTP 200 확인). [배포 워크플로](../.github/workflows/deploy.yml)는 기존 `./jumpbugi/web`을 업로드합니다. 튜터링 Pages 주소는 같은 점검에서 404였으며 클라우드 API 허용 출처에 추가하지 않았습니다.
+웹은 [개인 GitHub Pages](https://gusdnrdl11.github.io/jumpbugi/)에 배포되어 있습니다. 2026-11-29 `6215829`의 배포 성공·공개 런타임과 버전 URL 10개 일치·공개 브라우저 48개 검사 및 사용자 실물 휴대폰의 로딩 후 최신 기록 표시를 확인했습니다. [배포 워크플로](../.github/workflows/deploy.yml)는 기존 `./jumpbugi/web`을 업로드합니다. 튜터링 Pages 주소는 2026-11-28 점검에서 404였으며 클라우드 API 허용 출처에 추가하지 않았습니다.
 
 [server/](server/README.md)는 로컬 FastAPI·PostgreSQL과 공개 API를 구현합니다. 웹 소스는 위 Pages의 `/jumpbugi/` 경로에서만 `https://140.83.82.104` API를 선택합니다. 공개 모드는 정확한 Origin, 브라우저 Bearer 소유권, 서버 시작 시각과 결과 범위 검사, 요청 제한을 적용합니다. UUID와 Bearer는 브라우저 구분·소유권 확인용이며 실명 계정 인증이나 게임 재연산 검증을 제공하지 않습니다.
 
-2026-11-29 사용자 승인으로 Oracle 공개 API를 별도 릴리스 경로에 적용하고 Nginx의 필요한 5개 API 경로를 개방했습니다. 외부 보안 검사 17개, 실제 PostgreSQL API 27개와 실제 Oracle API를 이용한 Chrome·Edge·모바일 화면 모사 저장 검사가 통과했습니다. 기존 사용자·과거 결과는 보존했습니다. 최종 Pages 파일 반영과 실물 휴대폰·콘솔 확인의 최신 판정은 [학습용 베타 배포 기록](docs/BETA_RELEASE.md), 서버 운영 근거는 [클라우드 배포 안내](docs/CLOUD_DEPLOYMENT.md)를 따릅니다.
+2026-11-29 사용자 승인으로 Oracle 공개 API를 별도 릴리스 경로에 적용하고 Nginx의 필요한 5개 API 경로를 개방했습니다. 외부 보안 검사 18개·실제 PostgreSQL API 27개와 실제 Oracle API를 이용한 Chrome·Edge·모바일 모사 저장 검사가 통과했습니다. 공식 주소의 실물 휴대폰 결과 6건도 각각 DB 1행과 대조했고 이름 변경·재접속·원래 데이터 보존을 확인했습니다. 이후 랭킹 UI의 Node 57개·공개 브라우저 48개 검사는 조회·표시 검사이며 새 저장 시험과 구분합니다. 상세 근거는 [학습용 베타 배포 기록](docs/BETA_RELEASE.md), 서버 운영 절차는 [클라우드 배포 안내](docs/CLOUD_DEPLOYMENT.md)를 따릅니다.
 
-[비용·보호 점검](docs/COST_SECURITY.md)은 공식 정책과 서버 상태를 검토한 기록입니다. 기존 5GB 경고·10GB 차단을 유지하고 실제 차단·복구·재부팅 유지 검사를 통과했습니다. 실제 청구액·계정 전체 무료 사용량·예산/할당량 적용은 콘솔 확인이 남아 있으며 월 0원을 보장하지 않습니다. 추가 유료 자원 생성과 과금 보호 완화는 이번 작업 범위에 없습니다.
+[비용·보호 점검](docs/COST_SECURITY.md)은 공식 정책·서버 기술 검사와 사용자의 OCI 콘솔 확인을 구분합니다. 기존 5GB 경고·10GB 차단과 실제 차단·복구·재부팅 유지, 요청률·연결수·본문 제한을 검증했습니다. 비용·무료 적용·Budget·Quota의 정상 여부는 사용자의 콘솔 확인으로 완료했으며 구체적 청구액·예상액은 전달받지 않아 수치를 보장하지 않습니다. 웹 차단 뒤에도 VM·볼륨·SSH와 다른 자원의 비용은 발생할 수 있습니다. 추가 유료 자원 생성과 보호 정책 완화는 하지 않습니다.
+
+자동 백업은 매일 04:00 KST·gzip 압축·SHA256·전체 해독 검사·7일 초과분 정리와 최근 유효 2개 보존을 운영에 적용했습니다. 20:03 KST 첫 실행·별도 임시 DB 복원과 20:05 재부팅 후 timer·데이터·기존 보호 유지가 PASS입니다. 다음 정시 실행은 11월 30일 04:00 KST이며 아직 관측하지 않았습니다. 상세 증거는 [백업 운영 절차](server/ops/README.md#postgresql-백업과-복구-검사)를 따릅니다. 같은 디스크의 백업만으로 서버 전체 손실을 복구할 수 없으므로 서버 밖 비공개 사본은 별도로 관리해야 합니다.
 
 ## 보존·작업 원칙
 

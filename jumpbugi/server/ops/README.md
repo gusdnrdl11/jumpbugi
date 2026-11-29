@@ -2,6 +2,8 @@
 
 최종 배포 상태와 PASS·FAIL·미검증 항목은 [학습용 베타 배포 관리본](../../docs/BETA_RELEASE.md)에서 확인한다. 운영 절차·과거 점검 근거는 [클라우드 배포 문서](../../docs/CLOUD_DEPLOYMENT.md)에 둔다.
 
+2026-11-29 현재 소규모 학습용 베타 판정은 **GO**다. 기술 9개와 사용자 OCI 콘솔 확인 2개 PASS이며, 연결 10개 유지 뒤 11번째 요청의 429까지 확인했다. 비용·무료 적용·Budget·Quota는 사용자 콘솔 확인을 근거로 완료했고 청구 금액 자체는 전달받지 않았다. 랭킹 UI `6215829`의 공개 브라우저 48개·Node 57개 및 사용자 실물폰 로딩 확인은 게임 저장 검증과 구분한다.
+
 이 폴더는 운영 설정 템플릿과 검사 도구를 보관한다. 2026-11-29 사용자 승인으로 아래 트래픽 보호·실패 handler·guarded Certbot hook과 IPv6 보호를 기존 서버에 적용하고 실제 동작을 검증했다. 파일의 존재만으로 나머지 템플릿까지 설치됐다고 해석하지 않는다. 기존 보호 장치를 삭제·약화하거나 확인되지 않은 설정으로 덮어쓰지 않는다.
 
 이번 목표는 개발 범위를 확대하지 않는 학습용 베타 배포다. 기본 API 악용 방지·데이터 보호를 적용하되 계정 시스템·완전한 위변조 방지·서버 이중화·분석 서비스를 추가하지 않는다. 추가 유료 자원 생성과 기존 비용 보호 완화는 금지한다. 사용자가 최종 승인과 진행을 요청했으며 실제 Git Push·공개 반영 결과와 미검증 항목은 BETA_RELEASE에 기록한다.
@@ -9,6 +11,8 @@
 [PAYG 비용·보호 점검](../../docs/COST_SECURITY.md)은 공식 정책과 서버 계측 검토를 실제 계정 청구·무료 사용량·예산/할당량 확인과 구분한다. 직접 확인하지 못한 계정 항목은 사용자 OCI 콘솔 확인으로 남긴다. 웹 서비스만 멈추는 guard는 VM·볼륨·다른 자원의 과금을 제한하지 않는다.
 
 ## 2026-11-29 실제 운영 보호 검증
+
+아래는 당일 05시대 적용·검증 기록이다. 이후 UI 검사·콘솔 확인·백업 자동화의 상태는 위 최신 안내와 아래 백업 절차를 따른다.
 
 - 기존 5,000,000,000B 경고·10,000,000,000B 차단과 기존 latch 경로를 유지했다. 실제 설치 경로는 `/usr/local/sbin/dev-lab-guard.py`이며 unit 템플릿의 실행 경로는 설치 시 기존 경로에 맞췄다.
 - 임시 `/run` 실행 설정에서만 존재하지 않는 인터페이스를 지정해 오류 `[1, 2, 3]`을 누적했다. 세 번째에 Nginx·jumpbugi가 중단되고 SSH·PostgreSQL은 active였다. 해당 설정을 제거했고 vnStat DB·월 사용량은 바꾸지 않았다.
@@ -28,6 +32,8 @@
 `nginx.conf.example`은 `http` 컨텍스트의 zone/log_format과 80/443 서버 블록을 함께 담는다. 기존 사이트와 충돌하므로 그대로 추가하지 않는다. 인증서 경로는 현재 인증서의 실제 경로로 치환한다. 기존 ACME challenge 설정은 발급 방식과 맞춰 유지한다.
 
 공개 프록시는 `/api/health`, `/api/players`, `/api/run-start`, `/api/runs`, `/api/leaderboard`에만 있다. 메서드·4KiB 본문·IP별/전체 요청률·연결수·시간 제한을 적용하며 UUID가 든 쿼리 문자열과 Authorization/본문은 접근 로그에서 제외한다. CORS 헤더는 FastAPI 한 곳에서 설정한다. 허용 Origin은 현재 확인된 `https://gusdnrdl11.github.io`이며 저장소 경로 `/jumpbugi/`는 Origin에 넣지 않는다. Origin만으로 사용자나 사람의 신원을 증명하지 않는다.
+
+Nginx는 IP별 5r/s·burst 15, 전체 30r/s·burst 60과 IP별 동시 처리 연결 10을 제한한다. 기존 24회 health 검사에서 요청률 거부를 확인했고 이후 10개 연결 유지·11번째 429와 연결 zone 로그로 동시 연결 제한도 별도 확인했다. 같은 교내 NAT의 학생들은 IP 한도를 공유하므로 소규모로 시작한다.
 
 기존과 같은 5r/s, burst 15는 같은 교내 NAT를 사용하는 여러 브라우저가 공유한다. 전체 30r/s, burst 60과 함께 실제 소규모 베타 부하를 관찰하고 조정할 수 있지만 기존 보호보다 느슨한 변경은 승인 없이 적용하지 않는다. CORS 사전 요청과 재전송도 제한량에 포함된다.
 
@@ -69,7 +75,26 @@ Nginx 전체를 중단하면 webroot HTTP-01 경로도 중단된다. 차단된 N
 
 `database_backup.py backup`은 앱 가상환경의 psycopg와 기존 `DATABASE_URL`을 사용한다. 비밀값을 명령 인자나 출력으로 전달하지 않고 libpq 자식 프로세스 환경으로 넘긴다. `/var/lib/jumpbugi-backups`는 0700, 파일은 0600으로 보관한다. DB의 닉네임·실행 결과·브라우저 자격 증명 해시도 백업에 포함되므로 백업을 Git이나 공개 웹으로 복사하면 안 된다.
 
-dump는 PostgreSQL 16의 custom format을 사용한다. export한 동일 MVCC snapshot에서 `public` 테이블 행 수를 계산하고 `pg_dump --snapshot`으로 저장한다. SHA256·행 수 manifest와 `pg_restore --list` 성공을 남긴다. `--list` 성공만으로 복구 가능성을 입증하지 않는다. 백업 unit의 User/Group·Python 경로·DB 권한·자유 공간·실행 시간을 현재 서버와 대조한다. DB 전용 계정에는 슈퍼유저 권한이나 CREATEDB를 추가할 필요가 없다.
+현재 코드는 PostgreSQL 16의 custom format 내부에 **gzip:6 압축**을 사용한다. export한 동일 MVCC snapshot에서 `public` 테이블 행 수를 계산하고 `pg_dump --snapshot`으로 저장한다. SHA256을 계산하고 `pg_restore --list`에 이어 `pg_restore --file /dev/null`로 전체 데이터를 읽고 해독한다. 새 archive와 manifest를 발행한 뒤 SHA256·관리 표식·시간·행 수 형식을 다시 확인한 경우에만 성공으로 처리하고 보관 정리를 실행한다. 전체 해독은 실제 DB 복원과 별개이므로 아래 독립 복원 검사도 유지한다.
+
+`jumpbugi-backup.timer`는 **매일 04:00 Asia/Seoul**, 임의 지연 0, `Persistent=true`다. 서버가 꺼져 놓친 실행은 다음 timer 시작 때 처리할 수 있으며 04시 완료를 보장하는 설정은 아니다. service는 기존 `ubuntu` 계정과 앱 venv·비공개 환경 파일을 사용하며 새 DB 관리자 권한을 부여하지 않는다.
+
+**2026-11-29 20:03:01 KST 운영 설치 확인:** timer enabled·active, 다음 실행은 **11월 30일 04:00 KST**다. 첫 service 실행은 gzip:6 dump 10,773B·dump와 manifest 0600·SHA256·전체 해독 검사·journal 성공을 확인했다. 별도 임시 DB 복원에서 `players=7`, `runs=22`, `player_credentials=5`, `run_starts=19`가 일치했고 OID 대조 후 자체 DB만 삭제했다. 운영 행·핵심 서비스 PID·기존 보호 설정 해시는 유지됐다. 여유 공간은 약 46.56GB, 정리 결과는 삭제 0·유효 보존 1쌍이다. 증거는 Git 제외 `output/daily-backup-installation.json`이다. **첫 04시 정시 실행은 아직 관측하지 않았다.**
+
+**20:05:23 KST 재부팅 후 유지 PASS:** boot ID 변화, SSH·Nginx·API·PostgreSQL·guard/monitor·backup timer 정상, timer enabled·다음 11월 30일 04:00 KST를 확인했다. 백업 SHA256·운영 행 수·기존 보호 파일은 보존됐고 여유는 약 46.54GB다. 성공한 oneshot 백업 service가 다음 실행 전 inactive/dead인 것은 정상이다. 부팅 직후 SSH가 먼저 준비되고 DB/API가 뒤따라 준비되는 구간은 readiness 대기 후 확인했으며 서비스 실패로 기록하지 않는다. 증거는 Git 제외 `output/daily-backup-post-reboot.json`이다.
+
+백업 전과 전체 해독 후 각각 **1,000,000,000 bytes 이상 여유**를 확인한다. 부족하면 기존 백업을 지우지 않고 실패한다. 잠금으로 같은 디렉터리의 동시 실행을 방지하며 dump·해독·manifest 발행 실패에도 기존 백업을 정리하지 않는다. 1GB 확인은 대형 dump·WAL·독립 복원 공간 전체의 예약이나 디스크 고갈 방지를 보장하지 않는다.
+
+보관 정리는 **성공한 새 백업 이후에만**, 생성 시각이 7일보다 오래된 유효 쌍에 적용하며 **최근 유효 백업 2개는 날짜와 관계없이 보존**한다. `/var/lib/jumpbugi-backups` 바로 아래의 정규 이름 dump·JSON 쌍 중 관리 표식·해시·UTC 시각·행 수가 맞는 일반 파일만 대상이다. 심볼릭 링크·고아 파일·손상 파일·다른 도구의 파일은 보존한다. 이전 `/var/backups/jumpbugi/verified-*` 검증 백업과 운영 DB 행은 삭제 대상이 아니다. 알 수 없는 파일을 남기므로 디렉터리 전체 크기가 자동으로 제한되는 것은 아니다.
+
+성공·실패 JSON 로그는 service의 stdout/stderr를 통해 systemd journal에 남긴다. 성공에는 파일명·테이블 수·여유 공간·정리 수, 실패에는 단계와 오류 유형을 기록하며 DSN·암호·행 내용·DB 진단 stderr를 출력하지 않는다. 마지막 결과는 아래 읽기 명령으로 확인한다.
+
+```bash
+systemctl status jumpbugi-backup.timer jumpbugi-backup.service --no-pager
+journalctl -u jumpbugi-backup.service -n 20 --no-pager -o cat
+```
+
+삭제·실패 경계 검사는 실제 Linux에서 **17개 PASS·SKIP 0**이다. 실제 심볼릭 링크를 포함한 임시 파일만 사용했고 운영 DB에는 접속하지 않았다. Windows의 앞선 15 PASS·2 SKIP는 권한 차이로 보존하며 후속 Linux 결과와 구분한다. 단위 검사는 운영 실행과 실제 독립 복원 증거를 대체하지 않는다.
 
 실제 복구 검사는 root가 아래와 같이 **선택한 dump의 절대 경로**로 실행한다. DB 비밀번호는 인자에 넣지 않는다.
 
@@ -79,6 +104,6 @@ sudo /usr/bin/python3 /usr/local/libexec/jumpbugi/database_backup.py verify /var
 
 검사는 local peer `postgres`로 접속해 매번 생성한 `jumpbugi_restore_check_<UUID>` DB에만 복원하고 snapshot 행 수를 비교한 뒤 해당 임시 DB를 제거한다. 기존 앱 DB에 restore/clean/drop을 하지 않는다. 검사 도중 강제 종료된 경우 남은 임시 DB를 먼저 확인하며 이름 패턴만으로 일괄 삭제하지 않는다. 복원 도구는 신뢰한 이 서버의 dump에만 사용한다. 운영 DB로 실제 복구할 때는 먼저 별도 승인, 쓰기 중지, 현재 DB 추가 백업, 새 DB 검증, 앱 연결 전환과 rollback을 계획한다.
 
-일일 timer는 UTC 03:15에 실행하는 초안이다. 초기 버전은 **백업 자동 삭제를 하지 않는다**. 50GB 디스크에서 누적 공간을 확인하고 성공한 백업을 최소 2개 이상 보존하는 보관 정책을 승인받아 적용한다. 같은 디스크의 백업만으로 인스턴스/디스크 손실을 복구할 수 없으므로 별도 유료 자원을 만들지 않고 운영자 PC 등으로 암호화·접근 제한해 반출하는 절차가 추가로 필요하다. 역할/권한 등 클러스터 전역 구성은 앱 dump에 포함되지 않으므로 운영 복구 문서에 별도로 기록한다. 실제 자격 증명은 그 문서에 기록하지 않는다.
+같은 디스크의 백업만으로 인스턴스·디스크 전체 손실을 복구할 수 없으므로 별도 유료 자원을 만들지 않고 운영자 PC 등으로 암호화·접근 제한해 반출하는 절차가 추가로 필요하다. 정기적으로 선택한 파일의 독립 복원을 다시 확인한다. 역할·권한 등 클러스터 전역 구성은 앱 dump에 포함되지 않으므로 운영 복구 문서에 별도로 기록하며 실제 자격 증명은 문서에 넣지 않는다.
 
 근거 문서: [Nginx 요청 제한](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html), [Nginx 본문 제한](https://nginx.org/en/docs/http/ngx_http_core_module.html#client_max_body_size), [Ubuntu 24.04 vnStat](https://manpages.ubuntu.com/manpages/noble/man1/vnstat.1.html), [systemd 조건](https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html#ConditionPathExists=), [PostgreSQL 16 pg_dump](https://www.postgresql.org/docs/16/app-pgdump.html), [PostgreSQL 16 pg_restore](https://www.postgresql.org/docs/16/app-pgrestore.html).

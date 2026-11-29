@@ -1,6 +1,6 @@
 # Merge with an existing backup job rather than creating duplicate jobs.
 [Unit]
-Description=Consistent private PostgreSQL custom-format backup
+Description=Private compressed PostgreSQL backup with seven-day retention
 After=postgresql.service
 
 [Service]
@@ -8,10 +8,13 @@ Type=oneshot
 User=ubuntu
 Group=ubuntu
 EnvironmentFile=/etc/jumpbugi/backend.env
-ExecStart=/home/ubuntu/projects/jumpbugi/jumpbugi/.venv/bin/python /usr/local/libexec/jumpbugi/database_backup.py backup
+ExecStart=/home/ubuntu/projects/jumpbugi/jumpbugi/.venv/bin/python -B /usr/local/libexec/jumpbugi/database_backup.py backup
 StateDirectory=jumpbugi-backups
 StateDirectoryMode=0700
 UMask=0077
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=jumpbugi-backup
 TimeoutStartSec=10min
 NoNewPrivileges=true
 PrivateTmp=true

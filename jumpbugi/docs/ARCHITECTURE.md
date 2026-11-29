@@ -23,7 +23,7 @@ flowchart LR
         App --> Bundle["web/assets/ manifest + PNG"]
         App -. 선택된 서버 모드 .-> Sync["api.js LocalServerSync"]
     end
-    subgraph CloudCandidate[Oracle 공개 API: 2026-11-29 적용]
+    subgraph CloudBackend[Oracle 공개 API: 2026-11-29 적용]
         Sync -. 개인 Pages에서 HTTPS .-> Proxy["Nginx: 140.83.82.104"]
         Proxy -->|필요한 API 5개 경로| CloudAPI["FastAPI: 127.0.0.1:8000"]
         CloudAPI --> CloudDB["PostgreSQL: 127.0.0.1:5432"]
@@ -39,9 +39,9 @@ flowchart LR
     Pages --> HTML
 ```
 
-데스크톱 `backend.py`는 프로세스 안의 게임 규칙이고 `web/serve.py`는 개발용 정적 파일 서버입니다. `server/`는 로컬 결과 저장·사용자별 최고 기록 조회와 공개 API를 구현합니다. 정확한 CORS·브라우저 Bearer 소유권·서버 시작 시각·결과 범위·요청 제한이 있으며 계정 인증이나 게임 재연산은 없습니다. 2026-11-29 사용자 승인으로 Oracle 공개 모드를 별도 `/opt/jumpbugi-beta/` 릴리스에 적용하고 필요한 API 5개 경로를 개방했습니다. 실제 외부 보안·브라우저 저장·DB 보존 검사를 통과했으며 최종 Pages 반영·실물 휴대폰·콘솔 확인의 판정은 [BETA_RELEASE](BETA_RELEASE.md)를 따릅니다. [현재 API 구조](#로컬-api와-postgresql)와 [클라우드 운영 절차](CLOUD_DEPLOYMENT.md)를 함께 확인합니다.
+데스크톱 `backend.py`는 프로세스 안의 게임 규칙이고 `web/serve.py`는 개발용 정적 파일 서버입니다. `server/`는 로컬 결과 저장·사용자별 최고 기록 조회와 공개 API를 구현합니다. 정확한 CORS·브라우저 Bearer 소유권·서버 시작 시각·결과 범위·요청 제한이 있으며 계정 인증이나 게임 재연산은 없습니다. 2026-11-29 Oracle 공개 모드를 별도 `/opt/jumpbugi-beta/` 릴리스에 적용하고 필요한 API 5개 경로를 개방했습니다. 외부 보안·브라우저 저장·DB 보존, Pages 반영과 실물 휴대폰 저장을 확인했으며 기술 9개·사용자 콘솔 2개 PASS에 따라 소규모 학습용 베타 GO입니다. [BETA_RELEASE](BETA_RELEASE.md), [현재 API 구조](#로컬-api와-postgresql)와 [클라우드 운영 절차](CLOUD_DEPLOYMENT.md)를 함께 확인합니다.
 
-[COST_SECURITY](COST_SECURITY.md)는 A1 구성·계측 상태와 공식 PAYG 정책의 대조, 조건부 비용 계산을 관리합니다. 실제 청구·무료 사용량·예산/할당량은 콘솔 확인이 남아 있으며, 웹 서비스만 멈추는 guard는 계정 전체의 과금 상한이 아닙니다. 기존 5GB 경고·10GB 차단을 유지했고 수집 실패의 실제 차단·복구·재부팅 유지 검사는 통과했습니다. 추가 유료 자원과 과금 보호 완화는 이번 범위에서 제외합니다.
+[COST_SECURITY](COST_SECURITY.md)는 A1 구성·계측 상태와 공식 PAYG 정책의 대조, 조건부 비용 계산을 관리합니다. 비용·무료 적용·Budget·Quota의 정상 여부는 사용자가 OCI 콘솔에서 확인했으며 금액과 비용 데이터 기준 시각은 별도로 전달받지 않았습니다. 웹 서비스만 멈추는 guard는 계정 전체의 과금 상한이 아닙니다. 기존 5GB 경고·10GB 차단을 유지했고 수집 실패의 실제 차단·복구·재부팅 유지 검사는 통과했습니다. 추가 유료 자원과 과금 보호 완화는 이번 범위에서 제외합니다.
 
 ## 폴더 지도
 
@@ -61,7 +61,7 @@ jumpbugi/
 │  ├─ assets.py         이미지·프레임·충돌 마스크와 GameAssets 조립
 │  ├─ storage.py        최고점수 읽기·저장
 │  └─ __init__.py       패키지 표시
-├─ server/              FastAPI·PostgreSQL·공개 API 후보
+├─ server/              FastAPI·PostgreSQL·운영 공개 API
 │  ├─ main.py           요청 모델·API·DB·로컬 정적 제공·공개 소유권/제한
 │  ├─ schema.sql        players/runs·공개 자격/시작 테이블·제약·인덱스
 │  ├─ local.py          Windows 로컬 DB 준비·시작·API 실행·검사
@@ -236,7 +236,7 @@ flowchart TD
 | 생존·통과 점수 | `GameState.update()`·`award_pass_bonuses()` | 충돌/종료 → `record_high_score()` | 최고값 하나만 `txt/high_score.txt` |
 | 웹 자산·마스크 | 개발 시 exporter가 생성한 manifest·PNG | `load()` → `GameEngine`·렌더러가 같은 프레임/마스크 사용 | 웹 배포 파일. 실행 때 Python 호출 없음 |
 | 웹 플레이 결과 | `finishRun()`의 엔진 상태 요약 | `PlayerStore.recordRun()` → JSON 직렬화 | 접속 origin의 `localStorage` 또는 이번 접속 메모리 |
-| 서버 전송 대기 | 서버 모드의 `LocalServerSync.submit()` | 같은 run_id 대기열 → 등록/POST → 성공 후 제거 | 로컬 `jumpbugi.web.v1.pending` / 공개 후보 `jumpbugi.web.v1.cloud-pending` 또는 접속 메모리 |
+| 서버 전송 대기 | 서버 모드의 `LocalServerSync.submit()` | 같은 run_id 대기열 → 등록/POST → 성공 후 제거 | 로컬 `jumpbugi.web.v1.pending` / 공개 모드 `jumpbugi.web.v1.cloud-pending` 또는 접속 메모리 |
 | 서버 결과 | `RunInput`으로 검증한 종료 요약 | 요청별 SQL 트랜잭션 → 사용자별 최고 결과 조회 | PostgreSQL `players`·`runs`. 로컬 데이터는 APPDATA, 운영 데이터는 Oracle 내부 DB |
 
 Pygame 저장은 `load_high_score()`가 기존 값을 읽고 `save_high_score()`가 같은 디렉터리의 `.tmp` 파일을 교체합니다. 웹 결과는 점수·생존시간·사망 장애물·최대 속도·기기 구분과 ID·게임 버전·시각을 포함합니다. 서버 모드도 이 요약을 저장하며 실제 입력 이력·재연산 근거를 수집하지 않습니다. 형식 검증을 통과했다는 사실만으로 점수의 진위를 보장하지 않습니다.
@@ -406,7 +406,7 @@ python -B tools/verify_difficulty.py --output docs/DIFFICULTY_REPORT.json
 | `web/src/app.js` | 이미지 선로딩, 상태 전환, 프레임 루프, Canvas 렌더링, 키보드·터치 입력, UI·결과 저장 연결 |
 | `web/src/engine.js` | `RULES`, `GameEngine`, 물리·해금·패턴·포즈·충돌·통과 점수·계절·난이도 |
 | `web/src/storage.js` | `PlayerStore`, 브라우저 ID·닉네임 설정, 로컬 결과·예시 기록·상위 5개 |
-| `web/src/api.js` | loopback 선택·개인 Pages 공개 후보 판별, `LocalServerSync` 자격·시작 요청·대기열·재시도·공동 기록 조회 |
+| `web/src/api.js` | loopback 선택·개인 Pages 공개 모드 판별, `LocalServerSync` 자격·시작 요청·대기열·재시도·공동 기록 조회 |
 | `web/assets/manifest.json` | 자산 경로·크기·포즈별 이진 마스크. PNG와 함께 사용 |
 | `web/serve.py`, `start_web.bat` | 웹 폴더만 제공하는 로컬 HTTP 서버와 Windows 실행 래퍼 |
 | `web/tools/export_assets.py` | `desktop_prototype/`에서 준비한 프레임·마스크를 읽어 `web/assets/`에 내보내기 |
@@ -430,7 +430,9 @@ python -B tools/verify_difficulty.py --output docs/DIFFICULTY_REPORT.json
 
 `PlayerStore.setNickname()`은 현재 identity의 이름만 검증·저장합니다. 원문의 `Cc/Cf/Cs/Zl/Zp` 문자를 먼저 거부하고 앞뒤 공백을 정리한 뒤 Unicode 코드 포인트 2~12자로 제한합니다. 표시 가능한 공백·기호·이모지는 허용하며 UUID·과거 결과 배열·브라우저 최고값을 바꾸지 않습니다. 플레이어 영역에 작은 설정 조작을 두고 기존 기록판 컨테이너를 유지합니다. 개인 최고값 표시는 브라우저 로컬 기록과 서버 공동 집계를 구분하며, 저장소 차단 때만 이번 접속의 보관 한계를 안내합니다.
 
-정적 기록판은 사용자별 한 행이 아니라 플레이 결과 상위 5행입니다. `renderLeaderboard()`는 공동 기록이 아닐 때 현재 identity와 같은 `player_id`의 행에 현재 닉네임을 표시합니다. 여러 판의 시간·점수가 달라도 같은 이름으로 바뀌어 보이는 이유이며, 원본 결과의 당시 닉네임을 덮어쓰지는 않습니다. 서버 공동 기록은 사용자별 최고 한 행과 현재 `players.nickname`을 표시하므로 정적 모드와 행의 단위가 다릅니다. 2026-11-28의 정적 사용자별 집계 대안은 검토 후 원복했으며 현재 구조에 포함하지 않습니다.
+정적 기록판은 사용자별 한 행이 아니라 플레이 결과 상위 5행입니다. `renderLeaderboard()`는 서버 모드가 꺼진 정적 모드에서 현재 identity와 같은 `player_id`의 행에 현재 닉네임을 표시합니다. 여러 판의 시간·점수가 달라도 같은 이름으로 바뀌어 보이는 이유이며, 원본 결과의 당시 닉네임을 덮어쓰지는 않습니다. 서버 공동 기록은 사용자별 최고 한 행과 현재 `players.nickname`을 표시하므로 정적 모드와 행의 단위가 다릅니다. 2026-11-28의 정적 사용자별 집계 대안은 검토 후 원복했으며 현재 구조에 포함하지 않습니다.
+
+2026-11-29 `6215829`로 공개한 UI는 서버 모드의 `leaderboard=null`을 최초 미응답, `[]`를 정상 빈 응답으로 구분합니다. 최초 응답 전에는 스켈레톤, 실패 시에는 오류·재시도 상태를 표시하며 로컬 순위를 대체 표시하지 않습니다. 마지막 정상 서버 목록은 갱신·오류 중에도 유지하고 보이는 행이 같으면 DOM을 다시 만들지 않습니다. 새로고침 버튼도 같은 노드를 유지해 키보드 포커스와 스크롤 변화를 줄입니다. 게임 결과의 로컬 저장·전송 대기열·서버 계약은 그대로이며 공개 검증 범위는 WEB_REVIEW를 따릅니다.
 
 ```powershell
 python -B web/serve.py
@@ -483,17 +485,19 @@ sequenceDiagram
 | HTML/CSS/JavaScript·Canvas | 브라우저 기본 API로 화면·입력·저장을 구성. 현재 런타임 프레임워크·번들 빌드 의존성 없음 |
 | 정적 파일·GitHub Pages | 준비된 `web/` 자산을 호스팅. Python 게임을 웹 서버에서 실행하지 않음 |
 | JSON manifest | 프레임 파일·치수·충돌 마스크를 브라우저로 전달. PNG와 함께 관리하고 필요 시 exporter로 재생성 |
-| FastAPI·Pydantic | 로컬의 같은 출처 정적 웹/API, 공개 후보의 CORS·브라우저 소유권·시작/결과 검증·요청 제한 |
+| FastAPI·Pydantic | 로컬의 같은 출처 정적 웹/API, 공개 모드의 CORS·브라우저 소유권·시작/결과 검증·요청 제한 |
 | PostgreSQL·psycopg | UUID 키·외래키·값 제약·트랜잭션·SQL 조회로 사용자와 한 판 결과를 영속 저장 |
 | 검사 도구 | Python `unittest`·Node 내장 테스트, 설치된 Chrome/Edge를 쓰는 브라우저 검사. Node는 게임 실행 필수 조건이 아님 |
 | 논리 화면·출력 | Pygame 480×360·플레이어 x=0, 웹 640×360·x=25. 웹 CSS 크기·Canvas DPR 보정은 논리 물리 좌표와 구분 |
 | 시작·입력 | Pygame의 흰 대기 화면과 키보드/창 종료, 웹의 인트로 대기와 DOM 버튼·터치·탭 이탈 정지 |
 | 규칙의 관리 | Python `config`와 JS `RULES`는 별개. 한쪽 수치 수정이 다른 쪽을 자동 변경하지 않음 |
-| 저장 | 데스크톱 최고점수 TXT와 브라우저 결과 JSON은 독립적. 로컬 서버 모드·공개 연동 후보만 PostgreSQL 제출을 추가하며 Pygame 기록은 동기화하지 않음 |
+| 저장 | 데스크톱 최고점수 TXT와 브라우저 결과 JSON은 독립적. 로컬 서버 모드·허용한 Pages만 PostgreSQL 제출을 추가하며 Pygame 기록은 동기화하지 않음 |
 
 ## GitHub Pages 배포 경계
 
 [상위 배포 워크플로](../../.github/workflows/deploy.yml)는 `main` push 또는 수동 실행에서 기존 `./jumpbugi/web`을 업로드합니다. [개인 Pages](https://gusdnrdl11.github.io/jumpbugi/)는 2026-11-28에 200을 확인했고 튜터링 Pages는 404였습니다. 이는 당시 기존 파일의 확인 기록입니다. 2026-11-29 Oracle 공개 API 적용과 최종 Pages 파일 반영의 최신 결과는 [BETA_RELEASE](BETA_RELEASE.md)를 따릅니다.
+
+현재 Pages는 랭킹 로딩 개선본 `6215829`입니다. 공개 런타임·버전 URL 10개 일치와 공개 브라우저 48개 검사를 통과했고, 사용자가 실물 휴대폰에서도 로딩 후 최신 기록 표시를 확인했습니다. HTML의 CSS·app 버전 URL과 app의 API 모듈 버전 URL을 함께 갱신했습니다. 서버 모드는 첫 정상 응답 전 스켈레톤, 이후 같은 접속의 마지막 정상 서버 목록을 유지하며 오류·재시도를 표시합니다. 이 조회·표시 검사와 기존 실제 플레이 저장 근거는 구분합니다.
 
 `docs/`·`server/`·Pygame 소스는 업로드 경로 밖입니다. 소스 문서의 상대 링크가 저장소에서 유효해도 Pages에 대상이 함께 배포된다는 뜻은 아닙니다. `serverConfiguration()`은 loopback `?server=1` 또는 정확한 개인 Pages 출처·`/jumpbugi/` 경로를 판별합니다. 후자는 별도 Oracle HTTPS API를 호출하며 Pages가 Python·DB를 실행하는 구조가 아닙니다. CORS의 Origin은 경로를 포함하지 않는 `https://gusdnrdl11.github.io` 하나입니다. 배포 경로·워크플로·웹 자산은 유지합니다.
 
@@ -537,7 +541,7 @@ sequenceDiagram
 
 `server/local.py`의 `setup()`은 고정한 PostgreSQL Windows 실행 파일의 체크섬을 확인하고 `%LOCALAPPDATA%\JumpBugi`에 클러스터·비공개 설정을 준비합니다. DB 기본 주소는 `127.0.0.1:55432`이며 데이터베이스는 `jumpbugi_local`입니다. `run`은 관리 DB를 시작하고 비공개 연결 정보를 앱 프로세스의 `DATABASE_URL`로 전달한 뒤 `server.main:app`을 `127.0.0.1:8000`에서 실행합니다. API 종료와 DB 종료는 별개이고 기존 데이터는 초기화하지 않습니다.
 
-`server/main.py.create_app()`은 입력 모델·API와 모드별 경계를 구성합니다. 로컬은 마지막에 정적 `web/`를 마운트하며 DB가 없으면 정적 제공을 유지하고 API는 503을 반환합니다. 공개 후보는 정적 파일·OpenAPI 문서를 제공하지 않고 `PublicBoundary`·정확한 CORS·해시 자격·서버 시작 검사로 API를 제한합니다. 공개 health의 `mode: public`으로 모드 적용을 확인합니다. 요청마다 연결을 열어 커밋·롤백하며 DB 오류에 접속 비밀값을 넣지 않습니다.
+`server/main.py.create_app()`은 입력 모델·API와 모드별 경계를 구성합니다. 로컬은 마지막에 정적 `web/`를 마운트하며 DB가 없으면 정적 제공을 유지하고 API는 503을 반환합니다. 공개 모드는 정적 파일·OpenAPI 문서를 제공하지 않고 `PublicBoundary`·정확한 CORS·해시 자격·서버 시작 검사로 API를 제한합니다. 공개 health의 `mode: public`으로 모드 적용을 확인합니다. 요청마다 연결을 열어 커밋·롤백하며 DB 오류에 접속 비밀값을 넣지 않습니다.
 
 | API 함수 | 경로와 역할 |
 | --- | --- |
@@ -548,9 +552,9 @@ sequenceDiagram
 | `list_runs()` | `GET /api/runs?player_id=...`, 최근 결과 최대 50개 |
 | `leaderboard()` | `GET /api/leaderboard`, 사용자별 최고 결과 최대 100개, 기본 5개 |
 
-`schema.sql`의 `players`는 UUID·닉네임·등록 시각, `runs`는 기존 결과와 수신 시각을 보관합니다. 공개 후보의 `player_credentials`는 Bearer 해시, `run_starts`는 소유자와 서버 시작 시각을 추가 보관하며 기존 행을 변환·삭제하지 않습니다. run_id 기본키·player_id 외래키·값 제약과 사용자별 최고 기록 정렬은 유지합니다. 브라우저의 `played_at`과 DB의 `received_at`은 서로 다른 시각입니다.
+`schema.sql`의 `players`는 UUID·닉네임·등록 시각, `runs`는 기존 결과와 수신 시각을 보관합니다. 공개 모드의 `player_credentials`는 Bearer 해시, `run_starts`는 소유자와 서버 시작 시각을 추가 보관하며 기존 행을 변환·삭제하지 않습니다. run_id 기본키·player_id 외래키·값 제약과 사용자별 최고 기록 정렬은 유지합니다. 브라우저의 `played_at`과 DB의 `received_at`은 서로 다른 시각입니다.
 
-`PlayerInput.nickname`은 현재 이름 변경의 2~12자, `RunInput.nickname`은 과거·대기 결과의 기존 1~40자 입력입니다. 이름 변경은 `players.nickname`만 갱신하고 UUID·등록 시각·과거 `runs`를 유지합니다. `leaderboard()`는 현재 이름, `list_runs()`는 당시 이름을 반환합니다. 이름이 같아도 UUID가 다르면 별도 사용자입니다. 공개 후보는 기존 경로·행을 유지하며 시작 경로와 보조 테이블을 추가합니다.
+`PlayerInput.nickname`은 현재 이름 변경의 2~12자, `RunInput.nickname`은 과거·대기 결과의 기존 1~40자 입력입니다. 이름 변경은 `players.nickname`만 갱신하고 UUID·등록 시각·과거 `runs`를 유지합니다. `leaderboard()`는 현재 이름, `list_runs()`는 당시 이름을 반환합니다. 이름이 같아도 UUID가 다르면 별도 사용자입니다. 공개 모드는 기존 경로·행을 유지하며 시작 경로와 보조 테이블을 추가합니다.
 
 화면에서는 `canEditNickname()`이 시작 대기(`ready`)·게임오버(`gameover`)에서만 편집을 허용합니다. `refreshUI()`가 변경 버튼·입력란·저장·취소의 `disabled`를 동기화하며, 로딩·인트로·시작 전환·플레이·일시정지 중에는 편집기를 닫고 비활성화합니다. `editNickname()`은 기존 이름으로 입력란을 열어 포커스·전체 선택을 제공하고, `saveNickname()`은 `PlayerStore.setNickname()`으로 같은 identity를 바꾼 뒤 서버 모드에서 `syncIdentity()`를 호출합니다. 취소는 저장·서버 요청을 만들지 않습니다.
 
@@ -558,14 +562,14 @@ sequenceDiagram
 
 ### 전송 실패·기록·신뢰 경계
 
-`serverConfiguration()`은 로컬과 허용한 개인 Pages 후보를 구분합니다. `LocalServerSync`는 시작 시 등록·공동 기록을 조회하고 기존 미전송 항목만 재시도하며 과거 로컬 플레이 전체를 새로 수집하지 않습니다. 게임오버는 로컬 저장 후 같은 결과를 로컬 `jumpbugi.web.v1.pending` 또는 공개 후보 `jumpbugi.web.v1.cloud-pending`에 보관·전송합니다. 각 대기열은 최대 50개이며 상한·저장소 차단 때 보관 한계를 알립니다. 공개 후보의 시작 응답이 실패해도 플레이를 지연시키지 않고 같은 결과를 보관하며, 재시도 때 시작 시각을 새로 만들지 않습니다.
+`serverConfiguration()`은 로컬과 허용한 개인 Pages를 구분합니다. `LocalServerSync`는 시작 시 등록·공동 기록을 조회하고 기존 미전송 항목만 재시도하며 과거 로컬 플레이 전체를 새로 수집하지 않습니다. 게임오버는 로컬 저장 후 같은 결과를 로컬 `jumpbugi.web.v1.pending` 또는 공개 모드 `jumpbugi.web.v1.cloud-pending`에 보관·전송합니다. 각 대기열은 최대 50개이며 상한·저장소 차단 때 보관 한계를 알립니다. 공개 모드의 시작 응답이 실패해도 플레이를 지연시키지 않고 같은 결과를 보관하며, 재시도 때 시작 시각을 새로 만들지 않습니다.
 
-요청 실패·시간 초과·저장 응답 불일치는 전송 대기를 유지하며 버튼·다음 서버 모드 접속·온라인 복귀에서 재시도합니다. 같은 run_id·동일 내용은 중복 저장하지 않고 다른 내용은 409입니다. 공개 후보의 Bearer는 브라우저가 안전한 난수로 만들어 API·UUID별로 보관합니다. 서버는 해시로 소유권을 확인하고 자격 없는 기존 UUID의 임의 등록을 거부합니다. UUID를 자동 교체하거나 실제 사람·계정으로 인증하지 않습니다.
+요청 실패·시간 초과·저장 응답 불일치는 전송 대기를 유지하며 버튼·다음 서버 모드 접속·온라인 복귀에서 재시도합니다. 같은 run_id·동일 내용은 중복 저장하지 않고 다른 내용은 409입니다. 공개 모드의 Bearer는 브라우저가 안전한 난수로 만들어 API·UUID별로 보관합니다. 서버는 해시로 소유권을 확인하고 자격 없는 기존 UUID의 임의 등록을 거부합니다. UUID를 자동 교체하거나 실제 사람·계정으로 인증하지 않습니다.
 
 닉네임 변경과 등록 응답이 겹치면 최신 identity의 이름이 등록될 때까지 다시 확인한 뒤 공동 기록을 갱신합니다. 늦은 응답으로 현재 로컬 이름을 덮어쓰지 않습니다. 대기 결과의 기존 nickname·run_id·점수는 수정하지 않으며 `record_run()`은 현재 사용자 이름을 갱신하지 않습니다. 따라서 과거 이름의 응답 유실 재시도도 현재 이름을 되돌리지 않습니다.
 
-공개 모드의 `validate_public_run()`은 시간·점수·속도·버전·장애물의 일관성과 서버 경과 시간을 검사합니다. 입력 이력·규칙 재연산·서버 권위의 게임 판정은 없으므로 조작된 요약의 진위를 완전히 판정할 수 없습니다. 실제 운영 API는 2026-11-29 개방했고 외부 보안 17개·실제 PostgreSQL API 27개 검사를 통과했습니다. 검사 결과·한계는 [BETA_RELEASE](BETA_RELEASE.md), [WEB_REVIEW](WEB_REVIEW.md), [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md)의 날짜·조건을 따릅니다.
+공개 모드의 `validate_public_run()`은 시간·점수·속도·버전·장애물의 일관성과 서버 경과 시간을 검사합니다. 입력 이력·규칙 재연산·서버 권위의 게임 판정은 없으므로 조작된 요약의 진위를 완전히 판정할 수 없습니다. 실제 운영 API는 2026-11-29 개방했고 외부 보안 18개·실제 PostgreSQL API 27개 검사를 통과했습니다. Nginx IP별 5r/s·burst 15, 전체 30r/s·burst 60, IP별 동시 처리 연결 10·본문 4KiB를 적용했고 실제 연결 10개를 유지한 상태의 11번째 429도 확인했습니다. 같은 교내 NAT의 학생들이 IP 제한을 공유하므로 소규모로 시작합니다. 검사 결과·한계는 [BETA_RELEASE](BETA_RELEASE.md), [WEB_REVIEW](WEB_REVIEW.md), [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md)의 날짜·조건을 따릅니다.
 
 ### 향후 개발
 
-이번 목표는 기능을 확대하지 않는 학습용 베타 배포입니다. 실제 Nginx 경로 개방·방화벽·HTTPS·갱신·차단·재부팅 후 유지·백업과 임시 DB 복구·브라우저와 운영 DB 대조는 통과했습니다. 최종 Pages 파일·실물 휴대폰·계정 청구/무료 적용의 남은 확인은 [BETA_RELEASE](BETA_RELEASE.md)에서 관리합니다. 정기 백업·서버 밖 사본은 별도 완료 근거가 필요하며, 계정 시스템·완전한 위변조 검증·이중화·분석 서비스는 이번 범위에서 제외합니다. [TODO](TODO.md)와 [학습 로드맵](LEARNING_ROADMAP.md)의 향후 실습을 베타 필수 작업으로 확대하지 않습니다.
+이번 목표인 소규모 학습용 베타의 기술 검증과 사용자 콘솔 확인은 완료했습니다. 자동 백업은 매일 04:00 KST·7일 초과분 정리·최근 유효 2개 보존·gzip:6 압축·SHA256·전체 해독·생성 전후 1GB 여유 검사를 운영에 적용했습니다. 20:03 KST 첫 실행과 독립 복원, 20:05 재부팅 뒤 timer enabled·active·다음 실행과 DB·기존 보호 보존도 확인했습니다. 다음 정시 실행인 11월 30일 04:00 KST는 아직 관측하지 않았습니다. [백업 절차](../server/ops/README.md#postgresql-백업과-복구-검사)와 [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md)의 증거를 따르며 서버 밖 비공개 사본·정기 독립 복구 확인은 계속 관리해야 합니다. 계정 시스템·완전한 위변조 검증·이중화·분석 서비스는 이번 범위에서 제외합니다. [TODO](TODO.md)와 [학습 로드맵](LEARNING_ROADMAP.md)의 향후 실습을 베타 필수 작업으로 확대하지 않습니다.

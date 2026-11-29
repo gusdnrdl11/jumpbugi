@@ -2,6 +2,47 @@
 
 **2026-11-29 최신 상태:** 사용자 최종 진행 승인 후 감시 실패 안전 대응·5GB/10GB 정책·IPv6 방어·guarded 갱신 hook을 적용했다. 실제 수집 실패 자동 차단·차단 상태 재부팅·시작 거부·명시적 복구와 새 DB 백업/복원 검증을 통과했다. 공개 API도 기존 VM의 별도 버전 디렉터리에 설치하고 외부 보안·실제 Oracle 저장을 확인했다. 기존 서버 Git checkout·원래 사용자/결과는 보존했다. 최종 Pages 반영과 실물 휴대폰·OCI 콘솔 확인의 판정은 [BETA_RELEASE](BETA_RELEASE.md)를 따른다.
 
+## 2026-11-29 자동 백업·재부팅 최종 적용
+
+사용자가 배포 전 마지막 작업으로 **자동 백업 구성·7일 보관 정리·서버 재부팅·문서/프롬프트 최신화·두 main 반영**을 명시적으로 요청했다. 원문은 [프롬프트 관리](prompts/2026-11-29-daily-backup-final-release.md)에 보존했다. 기존 PASS 8개의 부하·차단 시험을 반복하지 않았다.
+
+| 적용·검증 | 실제 결과 |
+| --- | --- |
+| 적용 시각 | **20:03 KST**, 기존 `database_backup.py`와 systemd unit 재사용. 새 유료 자원·패키지·DB 스키마 변경 없음 |
+| 예약 | `jumpbugi-backup.timer` enabled/active, **매일 04:00 Asia/Seoul**, `AccuracySec=1s`, 임의 지연 0, `Persistent=true`. 다음 예정 **2026-11-30 04:00 KST** |
+| 보관 위치·권한 | `/var/lib/jumpbugi-backups` 0700, dump·manifest 0600. 실행 코드 경로는 root 소유 0755 디렉터리/0644 파일로 서비스 사용자가 읽을 수 있게 분리 |
+| 압축·일관성 | PostgreSQL 16 custom format **gzip:6**, 동일 MVCC snapshot의 dump와 public 테이블 행 수 manifest |
+| 무결성·공간 | SHA256 재대조·목록 검사·전체 압축 해제 검사, 생성 전후 **최소 1,000,000,000B** 여유 확인. 첫 dump **10,773B** |
+| 보관 정리 | 새 백업의 검증이 성공한 뒤 **7×24시간보다 오래된 관리 대상 dump/json 쌍만** 삭제. 정상 사본 최소 2개는 보존. 미관리·손상·불완전 파일·심볼릭 링크와 기존 `/var/backups/jumpbugi/verified-*`는 삭제 대상에서 제외 |
+| 첫 실제 복원 | 새 dump를 자체 임시 DB에 복원해 `players=7`, `runs=22`, `player_credentials=5`, `run_starts=19` 일치. OID 대조 후 자체 임시 DB 삭제 확인. 운영 전후 행 수·주요 서비스 PID 유지 |
+| 안전성 검사 | Windows 15 PASS·실제 symlink 2 SKIP 후, 서버의 독립 임시 파일에서 **Linux 17 PASS·SKIP 0**. 7일 경계·최소 2개·삭제 범위·공간/덤프/해제/manifest 실패·비밀 없는 로그 확인 |
+| 성공·실패 로그 | stdout/stderr를 `jumpbugi-backup` journal에 기록. 첫 실제 성공 JSON 확인, 실패 단계·예외 유형의 비밀 억제는 정책 검사로 확인 |
+| 재부팅 | **20:04 KST 요청**, boot ID 변경. **20:05:23 KST** SSH·Nginx·API·PostgreSQL·감시·백업 timer 정상 복귀, 다음 04시 예약 유지 |
+| 보존 | 재부팅 후 DB 7사용자·22결과/자격 5·시작 19 유지, 새 backup SHA 일치. 과금 guard·환경·기존 방화벽 저장본·앱 서비스 설정 해시 유지, 디스크 여유 약 **46.54GB** |
+| 공개 복귀 | **20:09:01 KST**, TLS 검증을 유지한 외부 API health 200·app/DB ok와 공식 Pages 200·기존 release marker 일치를 각각 1회 GET으로 확인 |
+
+첫 설치 시 실행 코드의 상위 디렉터리가 설치기의 비공개 umask로 0700이 되어 Python 파일을 읽지 못해 서비스 exit 2가 발생했다. 실행 코드 디렉터리를 0755로 고친 뒤 서비스 백업·복원을 다시 확인했고 최종 결과는 PASS다. 백업 데이터 디렉터리 0700과 파일 0600은 유지했다. 재부팅 직후 SSH가 먼저 열렸을 때의 PG/API 기동 중 상태는 서비스 실패로 판정하지 않았고 정상 기동을 기다려 확인했다.
+
+새벽 04시의 **첫 정시 실행은 아직 도래하지 않았다**. 설치한 실제 oneshot을 실행해 성공했고 예약·재부팅 유지·누락 실행 보충 설정을 확인한 결과다. 실제 7일 경과를 기다리는 대신 독립 임시 fixture의 경계·삭제 검사로 보관 정리를 검증했다. 최초 운영 백업에서는 오래된 관리 대상이 없어 삭제 0·보관 1이었다.
+
+운영 명령:
+
+```bash
+systemctl list-timers jumpbugi-backup.timer
+systemctl status jumpbugi-backup.timer jumpbugi-backup.service
+journalctl -u jumpbugi-backup.service --since today --no-pager
+```
+
+백업 service는 oneshot이므로 다음 실행 전 `inactive/dead`, 마지막 `Result=success`가 정상이다. 운영자가 수동 백업을 승인한 경우 `sudo systemctl start jumpbugi-backup.service`를 사용한다. 원래 복구 검증은 아래 방식으로 **자체 임시 DB만 생성·삭제**한다. 운영 DB 덮어쓰기는 이 명령의 동작이 아니다.
+
+```bash
+sudo /usr/bin/python3 /usr/local/libexec/jumpbugi/database_backup.py verify /var/lib/jumpbugi-backups/<선택한-백업>.dump
+```
+
+설치·검사 도구는 [configure_daily_backup.py](../tools/configure_daily_backup.py), 정책 검사는 [test_database_backup.py](../server/ops/test_database_backup.py), 세부 보관 규칙은 [ops README](../server/ops/README.md)를 따른다. 비밀 없는 실제 증거는 Git 제외 `output/backup-preflight.json`, `output/daily-backup-installation.json`, `output/daily-backup-post-reboot.json`, `output/final-beta-public-check.json`과 서버 root 전용 설치 검증 기록에 보관한다. DB dump·환경 파일·개인키·원시 운영 데이터는 Git과 공개 Pages에 넣지 않는다.
+
+이 백업은 기존 VM 디스크에 저장한 일반 파일이며 OCI snapshot/backup 자원을 생성한 것이 아니다. 7일 보관과 최소 2개 보호는 운영 DB의 자동 삭제 정책이 아니다. 서버 밖 비공개 사본·디스크 전체 소실 복구·정기 실제 복원은 후속 운영 과제로 남긴다.
+
 ## 2026-11-28까지의 후보와 당시 점검 기록
 
 아래의 미적용·승인 대기·미실행 표현은 당시 상태다. 이후 실제 적용·검증은 위 최신 관리본과 구분한다.
@@ -10,7 +51,7 @@
 
 PAYG 과금 정책·조건부 월 비용·서버 보호 기능의 최신 재점검과 콘솔 확인 항목은 [COST_SECURITY](COST_SECURITY.md)에 기록했다. 비용 검증 요청은 앞선 공개 배포 승인 질문의 수락이 아니다. 실제 청구액·계정 무료 사용량·Budget/Quota 상태는 미확인이고 무료 운영을 보장하지 않는다.
 
-## 현재 서버에서 직접 확인한 사실
+## 2026-11-28 서버에서 직접 확인한 사실
 
 | 항목 | 읽기 전용 확인 결과 |
 | --- | --- |
@@ -44,7 +85,7 @@ Get-Content -Raw tools/audit_cloud.py | & "$env:WINDIR\System32\OpenSSH\ssh.exe"
 
 개인키 경로를 추측해 복사하거나 내용을 열지 않는다. 암호 입력은 사용자의 일반 PowerShell에서 `ssh-add`로 직접 처리하고 에이전트 인증을 사용한다. 환경 파일·`printenv`·프로세스 전체 환경·DB DSN은 보고서에 출력하지 않는다.
 
-## 발견한 문제와 변경 후보
+## 2026-11-28 발견한 문제와 변경 후보
 
 | 우선순위 | 발견 사항 | 준비한 보완 / 남은 확인 |
 | --- | --- | --- |
