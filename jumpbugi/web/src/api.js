@@ -264,7 +264,8 @@ export class LocalServerSync {
     } catch (error) {
       this.state = 'error';
       this.error = error.message || '서버에 연결할 수 없습니다.';
-      this.leaderboard = null;
+      // Keep the last successful server board visible during failed refreshes.
+      // null means no server response yet; [] is a valid empty server board.
     }
     this.notify();
     return this.snapshot;

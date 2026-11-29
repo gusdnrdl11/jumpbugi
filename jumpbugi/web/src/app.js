@@ -1,6 +1,6 @@
 import { GameEngine } from './engine.js';
 import { PlayerStore } from './storage.js';
-import { serverConfiguration, LocalServerSync } from './api.js';
+import { serverConfiguration, LocalServerSync } from './api.js?v=20261129-ranking-1';
 
 const WIDTH = 640;
 const HEIGHT = 360;
@@ -20,6 +20,7 @@ let previousTime = null;
 let recorded = false;
 let currentRunId = null;
 let lastUI = '';
+let lastRankingListKey = null;
 const serverSync = new LocalServerSync({
   ...serverConfiguration(window.location), identity: store.identity,
   onChange: () => renderLeaderboard(),
@@ -58,41 +59,93 @@ function changePhase(next) {
 
 function renderLeaderboard() {
   const server = serverSync.snapshot;
-  const shared = server.enabled && server.state === 'saved' && server.leaderboard !== null;
+  const shared = server.enabled && server.leaderboard !== null;
+  const busy = server.enabled && (server.state === 'idle' || server.state === 'syncing');
+  const list = $('ranking-list');
+  const note = $('ranking-note');
+  const status = $('ranking-status');
+  const retry = $('server-retry-button');
   $('nickname').textContent = store.identity.nickname;
-  $('ranking-mode').textContent = shared ? (server.cloud ? '공동 기록' : '로컬 서버 공동 기록')
-    : server.enabled ? '이 브라우저의 기록 · 서버 대기' : store.isDemo ? '예시 기록' : '이 브라우저의 기록';
+  $('ranking-mode').textContent = server.enabled ? (server.cloud ? '공동 기록' : '로컬 서버 공동 기록')
+    : store.isDemo ? '예시 기록' : '이 브라우저의 기록';
   $('personal-best-label').textContent = '이 브라우저 최고';
-  $('ranking-note').textContent = store.isDemo
+  let message = store.isDemo
     ? '첫 플레이 후 내 기록이 표시됩니다.'
     : '이 브라우저에 저장된 기록입니다.';
   if (server.enabled) {
-    let message = server.state === 'syncing' ? '서버에 반영 중…'
-      : server.state === 'error' ? `${server.error} 기록은 이 브라우저에 보관됩니다.`
-      : shared ? '서버의 사용자별 최고 기록' : '서버 연결 대기';
+    message = busy ? (shared ? '공동 기록을 새로고침하는 중…' : '공동 기록을 불러오는 중…')
+      : server.state === 'error' ? `${server.error} 플레이 기록은 이 브라우저에 보관됩니다.`
+      : '서버의 사용자별 최고 기록';
     if (server.state === 'saved' && server.lastSavedRunId) message = '서버 저장 완료 · 사용자별 최고 기록';
+    if (server.state === 'error' && shared) message += ' 마지막 공동 기록을 표시합니다.';
     if (server.pendingCount) message += ` 미전송 ${server.pendingCount}개.`;
     if (server.state === 'error' && server.nicknamePending) message += ' 닉네임 반영도 대기 중입니다.';
     if (!server.persistent && server.pendingCount) message += ' 전송 대기는 이번 접속 동안만 유지됩니다.';
     if (server.localOnlyCount) message += ` 대기열 초과 ${server.localOnlyCount}개는 이 브라우저에만 보관됩니다.`;
-    const status = document.createElement('span');
-    status.textContent = message;
-    $('ranking-note').classList.add('server-note');
-    $('ranking-note').dataset.state = server.state;
-    const retry = document.createElement('button');
-    retry.id = 'server-retry-button';
-    retry.className = 'board-button board-refresh';
-    retry.type = 'button';
-    retry.textContent = server.state === 'error' || server.pendingCount ? '재시도' : '새로고침';
-    retry.setAttribute('aria-label', server.state === 'error' || server.pendingCount ? '서버 저장 재시도' : '공동 기록 새로고침');
-    retry.disabled = server.state === 'syncing';
-    retry.addEventListener('click', () => { void serverSync.retry(); });
-    $('ranking-note').replaceChildren(status, retry);
   }
+  note.classList.toggle('server-note', server.enabled);
+  note.dataset.state = server.enabled ? server.state : 'local';
+  if (status.textContent !== message) status.textContent = message;
+  retry.hidden = !server.enabled;
+  const retryLabel = busy ? '갱신 중' : server.state === 'error' || server.pendingCount ? '재시도' : '새로고침';
+  if (retry.textContent !== retryLabel) retry.textContent = retryLabel;
+  // Keep the focused control in the DOM and tab order while an in-flight retry
+  // is ignored. Replacing or natively disabling it can drop keyboard focus.
+  retry.setAttribute('aria-disabled', String(busy));
+  retry.setAttribute('aria-label', busy ? '공동 기록을 불러오는 중'
+    : server.state === 'error' || server.pendingCount ? '서버 연결 및 저장 재시도' : '공동 기록 새로고침');
   $('ranking-best').textContent = store.results.length ? `${store.best.toLocaleString('ko-KR')}점` : '기록 없음';
   $('storage-note').hidden = store.persistent;
   if (!store.persistent) $('storage-note').textContent = '브라우저 저장소를 사용할 수 없어 닉네임과 기록은 이번 접속 동안만 보관해요.';
-  $('ranking-list').replaceChildren(...(shared ? server.leaderboard : store.leaderboard()).map((entry, index) => {
+  list.setAttribute('aria-busy', String(busy));
+  list.dataset.state = !server.enabled ? 'local' : busy ? 'loading'
+    : server.state === 'error' ? 'error' : shared && server.leaderboard.length ? 'ready' : 'empty';
+
+  // Server mode never presents browser-only results as a temporary shared board.
+  // null means no successful response yet; [] is a successfully loaded empty board.
+  const entries = shared ? server.leaderboard : server.enabled ? null : store.leaderboard();
+  const kind = entries === null ? (server.state === 'error' ? 'error' : 'loading')
+    : entries.length ? (server.enabled ? 'shared' : 'local') : 'empty';
+  const rows = entries?.map(entry => ({ ...entry,
+    displayName: !server.enabled && entry.player_id === store.identity.player_id
+      ? store.identity.nickname : entry.nickname,
+  }));
+  const key = JSON.stringify([kind, rows?.map(entry => [entry.displayName, entry.score, formatTime(entry.survival_time)])]);
+  if (key === lastRankingListKey) return;
+  lastRankingListKey = key;
+  const scrollTop = list.scrollTop;
+  if (kind === 'loading') {
+    list.replaceChildren(...Array.from({ length: 5 }, () => {
+      const item = document.createElement('li');
+      item.className = 'ranking-skeleton';
+      item.setAttribute('aria-hidden', 'true');
+      const number = document.createElement('span');
+      number.className = 'rank-number';
+      const numberLine = document.createElement('span');
+      numberLine.className = 'skeleton-line';
+      number.append(numberLine);
+      const name = document.createElement('div');
+      name.className = 'rank-name';
+      for (const className of ['skeleton-name', 'skeleton-time']) {
+        const line = document.createElement('span');
+        line.className = `skeleton-line ${className}`;
+        name.append(line);
+      }
+      const score = document.createElement('span');
+      score.className = 'rank-score';
+      const scoreLine = document.createElement('span');
+      scoreLine.className = 'skeleton-line skeleton-score';
+      score.append(scoreLine);
+      item.append(number, name, score);
+      return item;
+    }));
+  } else if (kind === 'empty' || kind === 'error') {
+    const item = document.createElement('li');
+    item.className = kind === 'error' ? 'ranking-error' : 'ranking-empty';
+    item.textContent = kind === 'error' ? '공동 기록을 불러오지 못했어요.'
+      : server.enabled ? '아직 공동 기록이 없어요.' : '아직 플레이 기록이 없어요.';
+    list.replaceChildren(item);
+  } else list.replaceChildren(...rows.map((entry, index) => {
     const item = document.createElement('li');
     const number = document.createElement('span');
     number.className = 'rank-number';
@@ -100,9 +153,8 @@ function renderLeaderboard() {
     const name = document.createElement('div');
     name.className = 'rank-name';
     const nickname = document.createElement('strong');
-    const displayName = !shared && entry.player_id === store.identity.player_id ? store.identity.nickname : entry.nickname;
-    nickname.textContent = displayName;
-    nickname.title = displayName;
+    nickname.textContent = entry.displayName;
+    nickname.title = entry.displayName;
     const time = document.createElement('span');
     time.textContent = `달린 시간 ${formatTime(entry.survival_time)}`;
     name.append(nickname, time);
@@ -112,6 +164,7 @@ function renderLeaderboard() {
     item.append(number, name, score);
     return item;
   }));
+  list.scrollTop = scrollTop;
 }
 
 function canEditNickname() {
@@ -386,7 +439,7 @@ document.addEventListener('keydown', event => {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return;
   if (event.code === 'Tab' || ['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight'].includes(event.code)) return;
-  if (event.target.closest('button, a') && event.code !== 'Escape') return;
+  if (event.target.closest('button, a, summary') && event.code !== 'Escape') return;
   if (phase === 'ready') { event.preventDefault(); start(); }
   else if (phase === 'playing' && event.code === 'Escape') { event.preventDefault(); togglePause(); }
   else if (phase === 'playing' && event.code === 'Space') { event.preventDefault(); jump(); }
@@ -406,6 +459,10 @@ $('reload-button').addEventListener('click', () => location.reload());
 $('nickname-edit-button').addEventListener('click', editNickname);
 $('nickname-form').addEventListener('submit', saveNickname);
 $('nickname-cancel-button').addEventListener('click', closeNicknameEditor);
+$('server-retry-button').addEventListener('click', () => {
+  if (!serverSync.enabled || ['idle', 'syncing'].includes(serverSync.snapshot.state)) return;
+  void serverSync.retry();
+});
 $('nickname-form').addEventListener('keydown', event => {
   event.stopPropagation();
   if (event.isComposing || event.keyCode === 229) {

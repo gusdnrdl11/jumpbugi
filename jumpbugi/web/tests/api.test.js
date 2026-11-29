@@ -247,6 +247,124 @@ test('starting server mode does not upload older browser-local history', async (
   assert.deepEqual(JSON.parse(storage.getItem('jumpbugi.web.v1.results')), [run()]);
 });
 
+test('initial slow leaderboard remains unknown until a valid empty response completes', async () => {
+  let release;
+  let entered;
+  const started = new Promise(resolve => { entered = resolve; });
+  const gate = new Promise(resolve => { release = resolve; });
+  const snapshots = [];
+  const server = fakeServer(async path => {
+    if (path === '/api/leaderboard?limit=5') {
+      entered();
+      await gate;
+      return response({ items: [] });
+    }
+  });
+  const sync = client(server, new MemoryStorage(), { onChange: state => snapshots.push(state) });
+  assert.equal(sync.snapshot.state, 'idle');
+  assert.equal(sync.snapshot.leaderboard, null);
+  const loading = sync.retry();
+  await started;
+  assert.equal(sync.snapshot.state, 'syncing');
+  assert.equal(sync.snapshot.leaderboard, null, 'local records must not become a server response');
+  assert.ok(snapshots.every(snapshot => snapshot.leaderboard === null));
+  release();
+  await loading;
+  assert.equal(sync.snapshot.state, 'saved');
+  assert.deepEqual(sync.snapshot.leaderboard, [], 'an empty server response ends loading');
+});
+
+test('a slow refresh retains its last successful board until the replacement arrives', async () => {
+  let release;
+  let entered;
+  const started = new Promise(resolve => { entered = resolve; });
+  const gate = new Promise(resolve => { release = resolve; });
+  let boards = 0;
+  const replacement = { ...leader, nickname: '새공동기록', score: 90 };
+  const server = fakeServer(async path => {
+    if (path === '/api/leaderboard?limit=5' && ++boards === 2) {
+      entered();
+      await gate;
+      return response({ items: [replacement] });
+    }
+  });
+  const sync = client(server);
+  await sync.retry();
+  const refreshing = sync.retry();
+  await started;
+  assert.equal(sync.snapshot.state, 'syncing');
+  assert.deepEqual(sync.snapshot.leaderboard, [leader]);
+  assert.equal(sync.retry(), refreshing, 'refreshes still share the same in-flight request');
+  release();
+  await refreshing;
+  assert.equal(sync.snapshot.state, 'saved');
+  assert.deepEqual(sync.snapshot.leaderboard, [replacement]);
+});
+
+test('failed refreshes preserve the last good board and can recover through retry', async () => {
+  for (const initialRows of [[leader], []]) {
+    let failure = false;
+    const server = fakeServer(path => {
+      if (path === '/api/leaderboard?limit=5') {
+        return failure ? response({}, 503) : response({ items: initialRows });
+      }
+    });
+    const snapshots = [];
+    const sync = client(server, new MemoryStorage(), { onChange: state => snapshots.push(state) });
+    await sync.retry();
+    snapshots.length = 0;
+    failure = true;
+    await sync.retry();
+    assert.equal(sync.snapshot.state, 'error');
+    assert.match(sync.snapshot.error, /503/);
+    assert.deepEqual(sync.snapshot.leaderboard, initialRows);
+    assert.ok(snapshots.every(snapshot => JSON.stringify(snapshot.leaderboard) === JSON.stringify(initialRows)));
+    failure = false;
+    await sync.retry();
+    assert.equal(sync.snapshot.state, 'saved');
+    assert.equal(sync.snapshot.error, '');
+    assert.deepEqual(sync.snapshot.leaderboard, initialRows);
+  }
+});
+
+test('invalid refresh data cannot replace a previously validated server board', async () => {
+  let invalid = false;
+  const server = fakeServer(path => path === '/api/leaderboard?limit=5'
+    ? response({ items: invalid ? [{ nickname: 'broken', score: '35', survival_time: 15 }] : [leader] })
+    : undefined);
+  const sync = client(server);
+  await sync.retry();
+  invalid = true;
+  await sync.retry();
+  assert.equal(sync.snapshot.state, 'error');
+  assert.match(sync.snapshot.error, /형식/);
+  assert.deepEqual(sync.snapshot.leaderboard, [leader]);
+});
+
+test('an initial leaderboard timeout exits loading and a subsequent retry succeeds', async () => {
+  let timedOut = false;
+  const server = fakeServer((path, options) => {
+    if (path === '/api/leaderboard?limit=5' && !timedOut) {
+      return new Promise((resolve, reject) => {
+        options.signal.addEventListener('abort', () => {
+          timedOut = true;
+          reject(new DOMException('The operation was aborted.', 'AbortError'));
+        }, { once: true });
+      });
+    }
+  });
+  const sync = client(server, new MemoryStorage(), { timeoutMs: 20 });
+  await sync.retry();
+  assert.equal(timedOut, true);
+  assert.equal(sync.snapshot.state, 'error');
+  assert.match(sync.snapshot.error, /시간이 초과/);
+  assert.equal(sync.snapshot.leaderboard, null);
+  await sync.retry();
+  assert.equal(sync.snapshot.state, 'saved');
+  assert.equal(sync.snapshot.error, '');
+  assert.deepEqual(sync.snapshot.leaderboard, [leader]);
+});
+
 test('a lost POST response is retried after reload with the same run_id and accepts an idempotent 200', async () => {
   const storage = new MemoryStorage();
   let attempts = 0;
@@ -347,7 +465,7 @@ test('storage denial keeps a usable session queue and clearly reports that it is
   assert.equal(sync.snapshot.pendingCount, 0);
 });
 
-test('an invalid shared leaderboard falls back cleanly after an acknowledged save', async () => {
+test('an invalid initial shared leaderboard reports error after an acknowledged save', async () => {
   const server = fakeServer(path => path === '/api/leaderboard?limit=5'
     ? response({ items: [{ nickname: 'broken', score: '35', survival_time: 15 }] }) : undefined);
   const sync = client(server);
