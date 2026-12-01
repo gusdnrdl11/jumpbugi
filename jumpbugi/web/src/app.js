@@ -1,6 +1,6 @@
 import { GameEngine } from './engine.js';
 import { PlayerStore } from './storage.js';
-import { serverConfiguration, LocalServerSync } from './api.js?v=20261201-offline-1';
+import { serverConfiguration, LocalServerSync } from './api.js?v=20261201-offline-2';
 
 const WIDTH = 640;
 const HEIGHT = 360;
@@ -76,7 +76,7 @@ function renderLeaderboard() {
     message = '';
     if (server.offline) message = '오프라인 모드';
     else if (server.saveIssue === 'storage') message = '기록을 이 기기에 저장하지 못했어요.';
-    else if (server.saveIssue === 'rejected' || server.localOnlyCount) message = '일부 기록은 이 기기에만 보관돼요.';
+    else if (server.saveIssue === 'rejected') message = '일부 기록은 이 기기에만 보관돼요.';
     else if (server.saveIssue === 'temporary') message = '기록을 저장하지 못했어요. 연결되면 다시 시도할게요.';
     else if (server.state === 'error' && shared) message = '공동 기록을 불러오지 못했어요.';
   }

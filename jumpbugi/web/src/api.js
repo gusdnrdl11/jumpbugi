@@ -400,6 +400,7 @@ export class LocalServerSync {
 
   async flush() {
     const deferred = new Set();
+    let newlyRejected = false;
     try {
       if (!this.cloud || this.registeredNickname !== this.identity.nickname) await this.registerIdentity();
       do {
@@ -424,6 +425,7 @@ export class LocalServerSync {
               || ['invalid_run', 'missing_start'].includes(error.reason);
             this.held.set(run.run_id, { state: definite ? 'rejected' : 'review',
               status: error.status, reason: error.status === 413 ? 'request_too_large' : error.reason });
+            newlyRejected = true;
             this.persistStatuses();
             this.diagnostic('run_held', { stage: 'runs', status: error.status,
               reason: this.held.get(run.run_id).reason });
@@ -436,6 +438,7 @@ export class LocalServerSync {
           this.pending.splice(this.pending.indexOf(run), 1);
           this.runStarts.delete(run.run_id);
           this.lastSavedRunId = run.run_id;
+          if (run.run_id === this.latestRunId) newlyRejected = false;
           this.persist(run);
           this.persistStatuses(run.run_id);
         }
@@ -449,7 +452,10 @@ export class LocalServerSync {
       } while (this.pending.some(run => !this.held.has(run.run_id) && !deferred.has(run.run_id))
         || this.registeredNickname !== this.identity.nickname);
       this.state = deferred.size ? 'error' : 'saved';
-      this.saveIssue = deferred.size ? 'temporary' : this.held.size || this.localOnlyCount ? 'rejected' : null;
+      // A preserved historical rejection is developer state, not a permanent
+      // connection warning. Notify a new save failure; clear it on healthy
+      // refresh/reopen or a subsequent successfully saved latest round.
+      this.saveIssue = deferred.size ? 'temporary' : newlyRejected ? 'rejected' : null;
       if (!deferred.size) this.retryAttempts = 0;
       this.retryNeeded = deferred.size > 0;
       this.diagnostic('sync_complete');
@@ -458,7 +464,7 @@ export class LocalServerSync {
       this.error = error.message || '서버에 연결할 수 없습니다.';
       this.retryNeeded = error.retryable === true;
       this.saveIssue = this.pending.some(run => !this.held.has(run.run_id)) ? 'temporary'
-        : this.held.size ? 'rejected' : null;
+        : newlyRejected ? 'rejected' : null;
       this.diagnostic('sync_failed', { stage: 'sync', status: error.status,
         reason: error.reason ?? 'invalid_response' });
       // Keep the last successful server board visible during failed refreshes.

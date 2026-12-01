@@ -428,12 +428,16 @@ try {
       await client.until(`${state}.state!=='syncing'`);
       await delay(100);
       assert.equal(server.runAttempts.get(fifth.run_id), 1, 'Manual refresh does not resubmit a permanent rejection');
+      assert.equal(await client.evaluate(statusText), '',
+        'A healthy manual refresh clears the old failure notice while keeping rejected history');
       const boardRequests = result.board_requests;
       await client.send('Page.reload', { ignoreCache: true });
       await client.until(`window.__JUMPBUGI__?.phase==='ready' && ${state}.rejectedCount===1 && ${state}.retryableCount===0 && ${state}.state!=='syncing' && ${state}.state!=='idle'`, 30000);
       await waitNode(() => result.board_requests > boardRequests);
       await delay(5500);
       assert.equal(server.runAttempts.get(fifth.run_id), 1, 'Reload and the initial retry window do not resubmit the permanent rejection');
+      assert.equal(await client.evaluate(statusText), '',
+        'Reload with preserved rejected history has no healthy-connection status notice');
       assert.deepEqual(await client.evaluate(queue), [fifth]);
       assert.equal(await client.evaluate(`${localRuns}.some(run=>run.run_id===${JSON.stringify(fifth.run_id)})`), true);
       result.checks.push('A missing-start 422 keeps the exact local/pending record and persists terminal status across manual refresh and reload without a retry loop');
@@ -449,6 +453,8 @@ try {
       assert.equal(server.runs.size, 5);
       assert.ok([...server.insertions.values()].every(value => value === 1));
       assert.equal(await client.evaluate(hasInternalMessage), false);
+      assert.equal(await client.evaluate(statusText), '',
+        'A newly saved valid round leaves no stale failure notice from rejected history');
       assert.equal(await client.evaluate(`document.documentElement.scrollWidth<=innerWidth`), true);
       await client.screenshot('recovered-with-preserved-history');
       result.checks.push('A subsequent valid result still saves and refreshes ranking while rejected historical data remains intact');

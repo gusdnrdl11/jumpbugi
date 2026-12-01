@@ -206,6 +206,64 @@ test('definite 409 and missing-start 422 are retained and never automatically or
   });
 });
 
+test('healthy startup with previously preserved rejections shows no new save failure', async t => {
+  const queued = result(410);
+  const storage = new MemoryStorage();
+  const originalQueue = JSON.stringify([queued]);
+  const originalStatus = JSON.stringify({ [queued.run_id]:
+    { state: 'rejected', status: 422, reason: 'missing_start' } });
+  storage.setItem(CLOUD_PENDING_KEY, originalQueue);
+  storage.setItem(statusKey, originalStatus);
+  const { sync, server } = setup(t, { storage });
+  await sync.retry();
+  assert.equal(sync.snapshot.state, 'saved');
+  assert.equal(sync.snapshot.saveIssue, null);
+  assert.equal(sync.snapshot.pendingCount, 1);
+  assert.equal(sync.snapshot.rejectedCount, 1);
+  assert.equal(sync.snapshot.retryableCount, 0);
+  assert.equal(posts(server).length, 0);
+  assert.equal(storage.getItem(CLOUD_PENDING_KEY), originalQueue);
+  assert.equal(storage.getItem(statusKey), originalStatus);
+});
+
+test('a new rejection is reported once and a healthy manual refresh preserves it without a sticky warning', async t => {
+  const server = fakeServer(path => path === '/api/runs'
+    ? response({ detail: 'A valid server run start is required.' }, 422) : undefined);
+  const { sync, storage } = setup(t, { server });
+  const queued = result(411);
+  await sync.submit(queued);
+  assert.equal(sync.snapshot.saveIssue, 'rejected');
+  const originalQueue = storage.getItem(CLOUD_PENDING_KEY);
+  const originalStatus = storage.getItem(statusKey);
+  const attempts = posts(server).length;
+  await sync.retry({ manual: true });
+  assert.equal(sync.snapshot.state, 'saved');
+  assert.equal(sync.snapshot.saveIssue, null);
+  assert.equal(posts(server).length, attempts, 'A healthy refresh must not repost the old rejection');
+  assert.equal(sync.snapshot.rejectedCount, 1);
+  assert.equal(storage.getItem(CLOUD_PENDING_KEY), originalQueue);
+  assert.equal(storage.getItem(statusKey), originalStatus);
+});
+
+test('a later valid result clears an old warning while preserving the rejected record and its metadata', async t => {
+  const rejected = result(412), valid = result(413);
+  const server = fakeServer((path, body) => path === '/api/runs' && body.run_id === rejected.run_id
+    ? response({ detail: 'A valid server run start is required.' }, 422) : undefined);
+  const { sync, storage } = setup(t, { server });
+  await sync.submit(rejected);
+  assert.equal(sync.snapshot.saveIssue, 'rejected');
+  const originalStatus = storage.getItem(statusKey);
+  await sync.submit(valid);
+  assert.equal(sync.snapshot.state, 'saved');
+  assert.equal(sync.snapshot.saveIssue, null);
+  assert.equal(sync.snapshot.lastSavedRunId, valid.run_id);
+  assert.equal(sync.snapshot.pendingCount, 1);
+  assert.equal(sync.snapshot.rejectedCount, 1);
+  assert.deepEqual(posts(server).map(call => call.body.run_id), [rejected.run_id, valid.run_id]);
+  assert.deepEqual(JSON.parse(storage.getItem(CLOUD_PENDING_KEY)), [rejected]);
+  assert.equal(storage.getItem(statusKey), originalStatus);
+});
+
 test('elapsed-time rejection is temporary and can succeed without modifying a run or creating a start', async t => {
   let first = true;
   const server = fakeServer(path => {
