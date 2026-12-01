@@ -514,7 +514,7 @@ sequenceDiagram
 
 [상위 배포 워크플로](../../.github/workflows/deploy.yml)는 `main` push 또는 수동 실행에서 기존 `./jumpbugi/web`을 업로드합니다. [개인 Pages](https://gusdnrdl11.github.io/jumpbugi/)는 2026-11-28에 200을 확인했고 튜터링 Pages는 404였습니다. 이는 당시 기존 파일의 확인 기록입니다. 2026-11-29 Oracle 공개 API 적용과 최종 Pages 파일 반영의 최신 결과는 [BETA_RELEASE](BETA_RELEASE.md)를 따릅니다.
 
-공개 확인본은 오프라인 전송 v1 **`cc85d53`·`20261201-offline-1`**입니다. 개인·튜터링 main과 Pages 반영, 공개 런타임 7파일 일치·공개 브라우저 48검사를 확인했습니다. 현재 후속 소스의 태그는 **`20261201-offline-2`**이며 Node 84개(오프라인 27개 포함) PASS지만, v2 후속 브라우저 검사·공개 배포는 아직 확인 전입니다. 11월 29일 `6215829`의 파일 일치·실물 휴대폰 확인은 당시 이력으로 보존합니다. HTML의 CSS·app 버전 URL과 app의 API 모듈 버전 URL은 함께 갱신합니다. 조회·표시 검사와 실제 플레이 저장 근거는 구분합니다.
+최종 공개 태그는 **`20261201-offline-2`**, 기능 커밋은 `d04b049`입니다. 양쪽 main·Pages 반영, Node 84개(오프라인 27개 포함)·후속 격리 브라우저 21묶음, 공개 런타임 7파일 일치·실제 랭킹 GET 200을 확인했습니다. 앞선 v1 `cc85d53`의 공개 브라우저 48검사와 11월 29일 `6215829`의 실물 휴대폰 확인은 당시 범위로 구분합니다. HTML의 CSS·app 버전 URL과 app의 API 모듈 버전 URL은 함께 갱신합니다. [최종 기록](OFFLINE_SYNC.md)에서 모의 검사·공개 조회·실제 플레이 저장의 근거를 구분합니다.
 
 `docs/`·`server/`·Pygame 소스는 업로드 경로 밖입니다. 소스 문서의 상대 링크가 저장소에서 유효해도 Pages에 대상이 함께 배포된다는 뜻은 아닙니다. `serverConfiguration()`은 loopback `?server=1` 또는 정확한 개인 Pages 출처·`/jumpbugi/` 경로를 판별합니다. 후자는 별도 Oracle HTTPS API를 호출하며 Pages가 Python·DB를 실행하는 구조가 아닙니다. CORS의 Origin은 경로를 포함하지 않는 `https://gusdnrdl11.github.io` 하나입니다. 배포 경로·워크플로·웹 자산은 유지합니다.
 
