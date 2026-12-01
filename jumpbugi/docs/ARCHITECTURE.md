@@ -21,6 +21,8 @@ flowchart LR
         App --> Store["PlayerStore"]
         Store --> Local["localStorage"]
         App --> Bundle["web/assets/ manifest + PNG"]
+        App --> Audio["audio.js GameAudio"]
+        Audio --> MP3["web/assets/audio/ MP3"]
         App -. 선택된 서버 모드 .-> Sync["api.js LocalServerSync"]
     end
     subgraph CloudBackend[Oracle 공개 API: 2026-11-29 적용]
@@ -408,6 +410,7 @@ python -B tools/verify_difficulty.py --output docs/DIFFICULTY_REPORT.json
 브라우저 → index.html → style.css
                      → src/app.js → src/engine.js
                                   → src/storage.js
+                                  → src/audio.js → assets/audio/ MP3
                                   → assets/manifest.json → PNG
 
 자산 재생산만: web/tools/export_assets.py → desktop_prototype/assets.py / config.py
@@ -422,6 +425,7 @@ python -B tools/verify_difficulty.py --output docs/DIFFICULTY_REPORT.json
 | `web/src/engine.js` | `RULES`, `GameEngine`, 물리·해금·패턴·포즈·충돌·통과 점수·계절·난이도 |
 | `web/src/storage.js` | `PlayerStore`, 브라우저 ID·닉네임 설정, 로컬 결과·예시 기록·상위 5개 |
 | `web/src/api.js` | loopback 선택·개인 Pages 공개 모드 판별, `LocalServerSync` 자격·시작 요청·대기열·재시도·공동 기록 조회 |
+| `web/src/audio.js` | `GameAudio`, 인트로 음악 반복·입력 후 재생 허용·효과음·음소거 설정. 게임 규칙·점수·기록 전송과 분리 |
 | `web/assets/manifest.json` | 자산 경로·크기·포즈별 이진 마스크. PNG와 함께 사용 |
 | `web/serve.py`, `start_web.bat` | 웹 폴더만 제공하는 로컬 HTTP 서버와 Windows 실행 래퍼 |
 | `web/tools/export_assets.py` | `desktop_prototype/`에서 준비한 프레임·마스크를 읽어 `web/assets/`에 내보내기 |
@@ -434,6 +438,14 @@ python -B tools/verify_difficulty.py --output docs/DIFFICULTY_REPORT.json
 `requestAnimationFrame(frame)` → 실제 시간차 `dt` 계산 → 단계에 따라 `engine.update(dt)` → `draw()` → `refreshUI()` 순서입니다. 일시정지는 `phase`를 바꾸지 않고 `engine.paused`로 관리합니다. 창·탭 이탈은 자동 정지하며 복귀 후 사용자가 재개합니다. 시작 입력과 점프 입력, 게임오버 재시작 입력은 현재 단계에서 분리합니다.
 
 엔진은 실제 경과 시간으로 생존 점수·계절을 계산하고, 이동 적분은 한 프레임 최대 0.1초로 제한합니다. 빠른 이동은 추가로 작은 단계로 나눠 충돌을 검사합니다. 따라서 장시간 멈춘 브라우저의 이동을 한 번에 보충하지 않습니다. 렌더러와 충돌은 `drawParts`의 같은 포즈·정수 좌표를 사용하며, `masksOverlap()`이 내보낸 마스크의 겹친 `1` 픽셀을 검사합니다. 굴 구덩이는 몸체 전용 마스크 덕분에 빈 상태에서 안전합니다.
+
+### 웹 오디오 연결본
+
+2026-12-01 소스 `20261201-audio-1`은 사용자 MP3 4개를 정적 자산으로 사용합니다. `GameAudio`는 인트로 `splash`·`ready`에서 `titlemugic.mp3`를 HTML Audio로 반복하며 단계 사이에 되감지 않습니다. 시작 연출로 나가면 멈추고, 새 접속의 인트로에서는 다시 재생을 시도합니다. 자동 재생이 차단되면 소리 버튼 또는 첫 실제 입력에서 허용을 요청하며 타이머로 강제 재시도하지 않습니다.
+
+효과음 3개는 브라우저 Web Audio로 비동기 준비합니다. `app.js`는 성공한 `engine.jump()`에만 점프음, 충돌 종료에 종료음 한 번을 연결합니다. 판 시작 시 본인 `player_id`의 기존 결과 유무와 `store.best`를 고정하고, 프레임 갱신 뒤 종료 처리 전에 점수를 관찰합니다. 기존 본인 최고점을 처음 엄격히 초과할 때 갱신음 한 번을 내며 첫 기록·동점·예시/다른 사용자의 기록은 기준으로 삼지 않습니다. 기존 0점 기록은 인정하고, 같은 프레임의 초과와 충돌 종료는 각각 한 번 알릴 수 있습니다.
+
+음소거 선택은 `jumpbugi.web.v1.sound-muted`에만 저장하며 기존 사용자·기록·대기열 키는 유지합니다. 숨김·음소거·일시정지는 재생 중인 효과음을 멈추고, 복귀한 인트로만 음악 재개를 시도합니다. 준비 전 발생한 효과음은 나중에 재생하지 않으며 음원 실패는 게임·저장을 막지 않습니다. 새 패키지·서버·DB·점수 검증·보호 정책 변경은 없습니다. Node **106개(오디오 22개 포함)**와 Chrome·Edge PC/Chrome 모바일 모사의 실제 음원 **27묶음 PASS**입니다. 운영 API는 모의했으며 실물 청취·이 버전의 공개 배포는 미확인입니다. [검사 기록](WEB_REVIEW.md)을 따릅니다.
 
 ### 웹 화면·규칙·저장 경계
 

@@ -23,6 +23,8 @@ Pygame 기준본은 `desktop_prototype/`의 480×360, 웹은 `web/`의 640×360�
 | 랭킹 UI `6215829` 공개 반영·Node 57개·공개 브라우저 48개·사용자 실물폰 로딩 확인 | [WEB_REVIEW](WEB_REVIEW.md) |
 | 기술 9개 + 사용자 콘솔 2개 PASS·학습용 베타 GO | [COST_SECURITY](COST_SECURITY.md), [BETA_RELEASE](BETA_RELEASE.md) |
 | 04:00 KST 자동 백업 설치·첫 실행/독립 복원·재부팅 유지·Linux 경계 17개 PASS | [백업 운영 절차](../server/ops/README.md#postgresql-백업과-복구-검사), [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md) |
+| 오프라인 재전송 v2 두 main·Pages 반영·공개 7파일 일치·랭킹 GET 200 | [OFFLINE_SYNC](OFFLINE_SYNC.md) |
+| 웹 오디오 `20261201-audio-1` 구현·Node 106개·PC/모바일 모사 27묶음 PASS(공개 반영 전) | [음원 동작](../web/README.md#음악과-효과음), [WEB_REVIEW](WEB_REVIEW.md) |
 
 ## 베타 운영 중 남은 관리
 
@@ -93,7 +95,9 @@ Budget 경보, Quota와 10GB 웹 차단이 막지 못하는 과금은 [COST_SECU
 
 - [ ] 실제 PC·휴대폰에서 터치 반응·가시 거리·플레이 난이도와 가로/세로 조작감 확인
 - [ ] 현재 웹 테스트 범위를 넘어서는 장시간·프레임 속도별 밸런스 검증
-- [ ] 필요에 따라 점프·충돌·득점 효과음 및 음소거 검토
+- [x] 제공 MP3로 인트로 반복·점프·충돌 종료·기존 본인 최고점 최초 초과음과 음소거 연결. 첫 기록/동점 무음, 재접속·자동 재생 차단·기록 보존을 Node 106개와 PC/모바일 모사 27묶음으로 확인
+- [ ] `20261201-audio-1`의 두 main Push·공식 Pages 배포 후 공개 파일·버전 일치 확인. 현재까지의 오디오 검사는 로컬 후보 자산과 모의 API 범위
+- [ ] 실물 휴대폰·Safari에서 실제 출력 청취·음량·타이밍 확인. 모바일 모사·네이티브 디코딩 PASS를 사람의 청취 결과로 간주하지 않기
 - [ ] 코인·추가 요소는 별도 기획으로 검토
 
 Pygame 기준본은 Python·규칙·향후 AI 실험과 라즈베리파이 이식의 참고 대상으로 유지합니다. 실제 휴대폰의 플레이·저장·로딩 확인이 장시간 체감·밸런스 확인까지 완료했다는 뜻은 아닙니다. 웹 검사 범위와 남은 한계는 [WEB_REVIEW](WEB_REVIEW.md)에 둡니다.

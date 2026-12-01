@@ -1,6 +1,7 @@
 import { GameEngine } from './engine.js';
 import { PlayerStore } from './storage.js';
-import { serverConfiguration, LocalServerSync } from './api.js?v=20261201-offline-2';
+import { serverConfiguration, LocalServerSync } from './api.js?v=20261201-audio-1';
+import { GameAudio } from './audio.js?v=20261201-audio-1';
 
 const WIDTH = 640;
 const HEIGHT = 360;
@@ -21,6 +22,8 @@ let recorded = false;
 let currentRunId = null;
 let lastUI = '';
 let lastRankingListKey = null;
+let gameAudio;
+gameAudio = new GameAudio({ onChange: () => refreshAudioButton() });
 const serverSync = new LocalServerSync({
   ...serverConfiguration(window.location), identity: store.identity,
   onChange: () => renderLeaderboard(),
@@ -29,8 +32,27 @@ const serverSync = new LocalServerSync({
 // Read-only access to the running instance for local browser verification.
 Object.defineProperty(window, '__JUMPBUGI__', {
   value: Object.freeze({ get engine() { return engine; }, get phase() { return phase; },
-    get server() { return serverSync.snapshot; } }),
+    get server() { return serverSync.snapshot; }, get audio() { return gameAudio.snapshot; } }),
 });
+
+function refreshAudioButton() {
+  if (!gameAudio) return;
+  const state = gameAudio.snapshot;
+  const button = $('sound-button');
+  const enable = state.muted || state.blocked || (!state.titlePlaying && !state.unlocked);
+  const label = enable ? '소리 켜기' : '소리 끄기';
+  button.setAttribute('aria-label', label);
+  button.setAttribute('aria-pressed', String(!enable));
+  button.title = label;
+  $('sound-off-mark').toggleAttribute('hidden', !enable);
+}
+
+function beginAudioRun() {
+  gameAudio.beginRun({
+    hasPreviousRecord: store.results.some(result => result.player_id === store.identity.player_id),
+    previousBest: store.best,
+  });
+}
 
 export function formatTime(seconds) {
   const whole = Math.floor(Math.max(0, seconds));
@@ -54,6 +76,7 @@ function syncCanvasResolution() {
 function changePhase(next) {
   phase = next;
   document.body.dataset.phase = next;
+  gameAudio.setIntro(next === 'splash' || next === 'ready');
   refreshUI(true);
 }
 
@@ -228,6 +251,7 @@ function refreshUI(force = false) {
 
 function start() {
   if (phase !== 'ready') return;
+  beginAudioRun();
   currentRunId = serverSync.beginRun();
   transitionElapsed = 0;
   changePhase('transition');
@@ -237,6 +261,7 @@ function start() {
 function restart() {
   if (phase !== 'gameover') return;
   engine.reset();
+  beginAudioRun();
   currentRunId = serverSync.beginRun();
   recorded = false;
   changePhase('playing');
@@ -245,12 +270,13 @@ function restart() {
 
 function jump() {
   if (phase === 'ready') start();
-  else if (phase === 'playing' && !engine.paused && !engine.gameOver) engine.jump();
+  else if (phase === 'playing' && !engine.paused && !engine.gameOver && engine.jump()) gameAudio.jump();
 }
 
 function togglePause() {
   if (phase !== 'playing' || engine.gameOver) return;
   engine.togglePause();
+  gameAudio.setPaused(engine.paused);
   refreshUI(true);
   if (!engine.paused) canvas.focus({ preventScroll: true });
 }
@@ -259,6 +285,7 @@ function pauseForBackground() {
   previousTime = null;
   if (phase === 'playing' && !engine.gameOver) {
     engine.setPaused(true);
+    gameAudio.setPaused(true);
     refreshUI(true);
   }
 }
@@ -266,6 +293,7 @@ function pauseForBackground() {
 function finishRun() {
   if (recorded) return;
   recorded = true;
+  gameAudio.gameOver();
   const result = store.recordRun({
     score: engine.score, survival_time: engine.elapsed,
     death_obstacle: engine.obstacle?.name,
@@ -389,6 +417,7 @@ function frame(now) {
     }
   } else if (phase === 'playing') {
     engine.update(dt);
+    gameAudio.observeScore(engine.score);
     if (engine.gameOver) finishRun();
   }
   draw();
@@ -435,6 +464,17 @@ async function load() {
   }
 }
 
+function unlockAudio(event) {
+  if (!event.isTrusted || event.target.closest?.('#sound-button')) return;
+  if (event.type === 'pointerdown' && (!event.isPrimary || event.button !== 0)) return;
+  if (event.type === 'keydown' && (event.repeat || event.ctrlKey || event.metaKey || event.altKey
+      || event.isComposing || event.code === 'Tab'
+      || ['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight'].includes(event.code))) return;
+  void gameAudio.unlock().catch(() => {});
+}
+document.addEventListener('pointerdown', unlockAudio, { capture: true });
+document.addEventListener('keydown', unlockAudio, { capture: true });
+
 document.addEventListener('keydown', event => {
   if (!$('nickname-form').hidden) return;
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
@@ -457,6 +497,10 @@ $('start-button').addEventListener('click', start);
 $('restart-button').addEventListener('click', restart);
 $('resume-button').addEventListener('click', togglePause);
 $('reload-button').addEventListener('click', () => location.reload());
+$('sound-button').addEventListener('click', event => {
+  event.stopPropagation();
+  void gameAudio.toggle().catch(() => {});
+});
 $('nickname-edit-button').addEventListener('click', editNickname);
 $('nickname-form').addEventListener('submit', saveNickname);
 $('nickname-cancel-button').addEventListener('click', closeNicknameEditor);
@@ -480,6 +524,7 @@ $('nickname-input').addEventListener('input', () => {
   $('nickname-error').textContent = '';
 });
 document.addEventListener('visibilitychange', () => {
+  gameAudio.setVisible(!document.hidden);
   if (document.hidden) { pauseForBackground(); return; }
   previousTime = null;
   const server = serverSync.snapshot;
@@ -488,6 +533,8 @@ document.addEventListener('visibilitychange', () => {
         || (server.state === 'error' && !server.rejectedCount))) void serverSync.retry();
 });
 window.addEventListener('blur', pauseForBackground);
+window.addEventListener('pagehide', () => { gameAudio.setVisible(false); });
+window.addEventListener('pageshow', () => { gameAudio.setVisible(!document.hidden); });
 window.addEventListener('resize', syncCanvasResolution);
 if (serverSync.enabled) {
   window.addEventListener('offline', () => { serverSync.setOnline(false); });
@@ -495,4 +542,6 @@ if (serverSync.enabled) {
   if (navigator.onLine === false) serverSync.setOnline(false);
   void serverSync.retry();
 }
+gameAudio.setVisible(!document.hidden);
+refreshAudioButton();
 load();

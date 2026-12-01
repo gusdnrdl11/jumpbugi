@@ -1,6 +1,6 @@
 # 점프부기 웹 버전 스터디 — 코드에서 전체 구조까지
 
-**2026-12-01 현재 소스 대조:** 웹 게임 버전은 `0.1.0`, 최종 공개 태그는 **`20261201-offline-2`**입니다. Node **84개(오프라인 27개 포함)**·후속 격리 브라우저 21묶음 PASS, 양쪽 main·Pages 반영과 공개 런타임 7파일 일치·실제 랭킹 GET 200을 확인했습니다. v1의 공개 48검사와 [월초 계측 차단 복구](INCIDENT_2026-12-01_API.md)는 당시 범위로 구분합니다. [오프라인 처리·최종 검증](OFFLINE_SYNC.md)과 이전 이력은 [CHANGELOG](CHANGELOG.md)를 따릅니다.
+**2026-12-01 현재 소스 대조:** 웹 게임 버전은 `0.1.0`, 소스 캐시 태그는 **`20261201-audio-1`**입니다. 오디오를 포함해 Node **106개**·Chrome/Edge PC와 모바일 터치 모사 **27묶음 PASS**입니다. 실제 MP3 재생·효과음 디코딩을 확인했으며 실물 청취·이 버전의 Push/공개 배포는 아직 미확인입니다. 최신 공개 확인본은 오프라인 v2 `20261201-offline-2`이며 당시 두 main·Pages 반영과 7파일 일치·랭킹 GET 200을 확인했습니다. [검사 범위](WEB_REVIEW.md), [오프라인 이력](OFFLINE_SYNC.md), [변경 기록](CHANGELOG.md)을 구분합니다.
 
 이 문서는 JavaScript와 웹 게임이 처음인 사람을 위한 한 권의 학습 자료입니다. 먼저 게임을 실행하고, 파일 세 개의 역할을 이해한 다음, Space 한 번이 점프로 바뀌는 과정을 따라갑니다. 처음부터 모든 수식을 외울 필요는 없습니다.
 
@@ -20,7 +20,7 @@ AI소프트웨어학과라는 이유로 Python·JavaScript·객체·서버를 �
 
 모방학습·강화학습·NPC·적응형 난이도는 [GAME_AI_STUDY](GAME_AI_STUDY.md)의 **향후 실습**입니다. 현재 웹 엔진의 자동 패턴과 시간 기반 난이도가 이미 학습 모델인 것은 아닙니다.
 
-코드를 열어 함께 읽을 핵심 파일은 [index.html](../web/index.html), [style.css](../web/style.css), [app.js](../web/src/app.js), [engine.js](../web/src/engine.js), [storage.js](../web/src/storage.js)이며 서버 연동은 [api.js](../web/src/api.js)로 이어집니다. 이 링크와 학습 문서는 저장소 소스 트리를 기준으로 하며, `web/`만 게시하는 GitHub Pages에는 `docs/`가 포함되지 않습니다.
+코드를 열어 함께 읽을 핵심 파일은 [index.html](../web/index.html), [style.css](../web/style.css), [app.js](../web/src/app.js), [engine.js](../web/src/engine.js), [storage.js](../web/src/storage.js)이며 서버 연동은 [api.js](../web/src/api.js), 소리는 [audio.js](../web/src/audio.js)로 이어집니다. 소리는 입력과 사건 연결을 더 보고 싶을 때의 선택 자료이며 Web Audio API 학습을 방학 필수 과제로 추가하지 않습니다. 이 링크와 학습 문서는 저장소 소스 트리를 기준으로 하며, `web/`만 게시하는 GitHub Pages에는 `docs/`가 포함되지 않습니다.
 
 문서에 나오는 파일 경로는 **상위 `pygame/` 폴더 기준**입니다. 예를 들어 `jumpbugi/web/src/engine.js`는 `pygame` 안의 `jumpbugi` → `web` → `src` 폴더에 있습니다. 코드를 찾을 때는 편집기의 `Ctrl+F`로 함수 이름을 검색하세요. 줄 번호는 코드가 바뀌면 달라지므로 함수 이름을 기준으로 안내합니다.
 
@@ -107,16 +107,20 @@ pygame/
       │  ├─ app.js                화면·입력·시작 연출·기록 연결
       │  ├─ engine.js             물리·장애물·충돌·득점·계절
       │  ├─ storage.js            브라우저 식별자와 플레이 결과 저장
+      │  ├─ audio.js              인트로 음악·효과음·음소거 설정
       │  └─ api.js                로컬/공식 Pages API 전송·재시도·이름 동기화
       ├─ assets/
       │  ├─ manifest.json         그림 경로·크기·프레임·충돌 마스크
       │  ├─ intro.png             인트로 그림
       │  ├─ backgrounds/          사계절 낮·밤 배경
       │  ├─ player/               부기 애니메이션 그림
+      │  ├─ audio/bgm/ · audio/sfx/ 사용자 제공 MP3 4개
       │  └─ obstacles/            장애물별 애니메이션 그림
       ├─ tests/
       │  ├─ engine.test.js        게임 규칙 검사
       │  ├─ storage.test.js       기록 저장 검사
+      │  ├─ audio.test.js          가짜 미디어·AudioContext로 소리 조건 검사
+      │  ├─ offline.test.js        대기열 보존·재전송·실패 안내 검사
       │  └─ api.test.js           서버 모드·대기열·닉네임 동기화 검사
       └─ tools/
          ├─ export_assets.py      Pygame 자원을 웹용으로 내보내기
@@ -138,6 +142,8 @@ pygame/
 `engine.js`는 버튼이나 브라우저 화면을 직접 조작하지 않습니다. 그래서 화면을 켜지 않고 Node 테스트로 물리와 충돌을 검사할 수 있습니다. `storage.js`도 게임 그림을 그리지 않습니다.
 
 위 그림은 기본 정적 모드입니다. loopback `?server=1`에서는 로컬 API, 허용한 공식 Pages에서는 Oracle API로 `app.js → api.js → FastAPI → PostgreSQL` 전송이 추가됩니다. 다른 정적 주소·LAN에서는 브라우저 기록만 사용합니다. `web/serve.py`는 API를 실행하지 않습니다.
+
+현재 소리는 `app.js → audio.js → MP3`로 연결됩니다. `engine.js`는 소리를 재생하지 않고 점프 성공·점수·충돌 결과만 계산합니다. 같은 규칙 계산을 소리 없이 검사할 수 있는 이유도 이 역할 구분에 있습니다.
 
 ## 4. 소스 코드를 읽기 위한 작은 JavaScript 사전
 
@@ -171,13 +177,13 @@ pygame/
 `jumpbugi/web/index.html`의 `<head>`에 두 연결이 있습니다.
 
 ```html
-<link rel="stylesheet" href="./style.css?v=20261201-offline-2">
-<script type="module" src="./src/app.js?v=20261201-offline-2"></script>
+<link rel="stylesheet" href="./style.css?v=20261201-audio-1">
+<script type="module" src="./src/app.js?v=20261201-audio-1"></script>
 ```
 
-첫 줄은 CSS, 둘째 줄은 JavaScript 시작 파일을 불러옵니다. `type="module"`이므로 app.js에서 import를 쓸 수 있습니다. `?v=...`는 이 소스 파일의 캐시 구분값이지 게임 물리 버전이나 API 주소 선택값이 아닙니다. 변경된 api.js import에도 같은 값이 붙어 있습니다. 위 v2 태그가 공개 환경에 반영됐는지는 별도의 배포 확인 결과로 판단합니다.
+첫 줄은 CSS, 둘째 줄은 JavaScript 시작 파일을 불러옵니다. `type="module"`이므로 app.js에서 import를 쓸 수 있습니다. `?v=...`는 이 소스 파일의 캐시 구분값이지 게임 물리 버전이나 API 주소 선택값이 아닙니다. 변경된 api.js·audio.js import에도 같은 값이 붙어 있습니다. 소스의 오디오 태그가 공개 환경에 반영됐는지는 별도의 배포 확인 결과로 판단합니다.
 
-모듈에서 PlayerStore와 LocalServerSync를 준비합니다. 서버 모드이면 파일 끝에서 `serverSync.retry()`를 시작하고 `load()`를 실행합니다. **랭킹 요청과 이미지 로딩은 따로 진행**됩니다. load 경로는 다음과 같습니다.
+모듈에서 PlayerStore·LocalServerSync·GameAudio를 준비합니다. 효과음 준비는 비동기로 진행하고 게임 시작을 기다리게 하지 않습니다. 서버 모드이면 파일 끝에서 `serverSync.retry()`를 시작하고 `load()`를 실행합니다. **랭킹 요청과 이미지 로딩은 따로 진행**됩니다. load 경로는 다음과 같습니다.
 
 1. 앞서 준비한 브라우저 ID·기록과 서버 모드를 읽습니다.
 2. `renderLeaderboard()`로 정적 목록 또는 서버의 로딩/응답 상태를 표시합니다.
@@ -217,6 +223,14 @@ loading → splash → ready → transition → playing → gameover
 `changePhase(next)`는 `phase` 값과 `document.body.dataset.phase`를 바꿉니다. 후자는 HTML의 `data-phase` 속성이 되어 CSS도 사용할 수 있습니다. 예를 들어 CSS의 `body[data-phase="ready"]`는 시작 대기 때의 카드 테두리·그림자를 조절합니다.
 
 `restart()`는 `engine.reset()` 후 바로 `playing`으로 바꿉니다. 따라서 재시작 때는 인트로 2초와 시작 전환을 다시 기다리지 않습니다.
+
+### 6-1. 선택해서 읽기: 화면 단계와 소리 연결
+
+`changePhase()`는 `splash`·`ready`일 때만 `gameAudio.setIntro(true)`로 인트로 음악을 반복합니다. 새 접속에도 재생을 시도하고 시작 연출로 나가면 멈춥니다. 브라우저가 자동 재생을 막으면 소리 버튼이나 첫 실제 입력에서 `unlock()`을 요청합니다. 음소거 선택은 별도 키 `jumpbugi.web.v1.sound-muted`에 보관하며 기존 기록 키를 바꾸지 않습니다.
+
+`engine.jump()`가 성공했을 때만 점프음을 내고 충돌 종료는 한 번만 알립니다. 판 시작 전 본인 기록 유무·최고점을 고정해 그 점수를 **처음 엄격히 초과한 순간** 갱신음을 한 번 냅니다. 첫 기록·동점에는 울리지 않으며 기존 0점 기록도 인정합니다. 공동 랭킹 1등을 기준으로 삼지 않습니다.
+
+탭을 숨기거나 게임을 일시정지하면 효과음을 멈추고, 준비 전 지나간 이벤트를 나중에 재생하지 않습니다. 소리 버튼의 Enter·Space는 게임 시작·점프로 전달하지 않습니다. 처음에는 ‘게임에서 일어난 일을 화면과 소리에 연결한다’는 흐름만 이해하면 충분합니다. MP3·AudioContext의 세부는 작은 게임을 직접 만든 뒤 필요할 때 읽으세요. [구조·실제 검증 범위](WEB_REVIEW.md)를 따릅니다.
 
 ## 7. 가장 먼저 따라갈 코드: Space 한 번이 점프가 되기까지
 
@@ -768,7 +782,7 @@ node --test tests/*.test.js
 
 `storage.test.js`는 ID 유지, 결과 필드, 정렬, 잘못된 값 거부, 저장소 차단, 50개 제한, 오래된 최고 기록 보존을 검사합니다.
 
-`api.test.js`는 정적 모드의 미접속, 공개 출처·소유권·시작, 재시도·이름·과거 결과 보존, 초기 지연·빈 응답·갱신 유지·실패/시간 초과를 검사합니다. `offline.test.js`는 연결 복구·재접속·중복 방지·거부 원본 보존·재시도 제한과 안내 상태를 검사합니다. **2026-12-01 v2 소스의 전체 Node 84개·그중 오프라인 27개가 PASS**입니다. v2 격리 브라우저 21묶음과 공개 7파일 일치·랭킹 GET을 확인했고 v1의 공개 브라우저 48검사는 별도 범위입니다. 11월 29일의 Node 57개·공개 브라우저 48개는 당시 기록입니다. 기초 단계에는 engine.test.js의 점프 검사 하나와 예상 결과부터 읽으세요.
+`api.test.js`는 정적 모드의 미접속, 공개 출처·소유권·시작, 재시도·이름·과거 결과 보존, 초기 지연·빈 응답·갱신 유지·실패/시간 초과를 검사합니다. `offline.test.js`는 연결 복구·재접속·중복 방지·거부 원본 보존·재시도 제한과 안내 상태를 검사합니다. `audio.test.js`의 22개는 가짜 미디어와 AudioContext로 재생 조건·자동 재생 거부·음소거·일회성 알림을 검사합니다. **현재 오디오 소스의 전체 Node 106개 PASS**입니다. 앞선 오프라인 v2의 Node 84개·격리 브라우저 21묶음·공개 7파일 일치와 v1/11월 29일의 공개 검사는 당시 범위로 남깁니다. 기초 단계에는 engine.test.js의 점프 검사 하나와 예상 결과부터 읽으세요.
 
 일부 Windows 샌드박스에서는 기본 테스트의 하위 프로세스 실행이 EPERM으로 막혔습니다. 기존 검사에서는 해당 옵션을 지원하는 Node에서 `node --test --test-isolation=none tests/*.test.js`로 전체를 확인했습니다. 실행 환경 문제와 게임 검사 실패를 구분합니다. 통합 DB·공개 브라우저 도구는 별도의 조건/권한이 필요하므로 초반 학습 명령으로 무작정 실행하지 않습니다.
 
@@ -783,6 +797,8 @@ node tools/browser-smoke.mjs http://127.0.0.1:8000/
 ```
 
 이 도구는 설치된 Chrome 또는 Edge를 사용하고 Node의 내장 WebSocket 기능이 필요합니다. PC·모바일 크기를 모사해 화면과 주요 입력 흐름을 검사합니다. 화면과 보고서는 로컬 `web/.qa/`에 저장됩니다.
+
+오디오 전용 검사는 프로젝트 `jumpbugi/`의 `node tools/verify_audio_ui.mjs`입니다. 12월 1일 Chrome·Edge PC와 모바일 터치 모사 27묶음에서 실제 MP3·효과음 디코딩·인트로 반복·입력 후 재생·재접속/음소거/기록 보존을 확인했습니다. 로컬 후보 파일과 모의 API를 사용해 운영 요청·DB 쓰기는 없었습니다. 실물 휴대폰·Safari·사람의 귀로 청취와 공개 오디오 배포는 별도 미확인입니다. 이 검사 도구 자체를 초보자의 필수 학습 과제로 삼지 않습니다.
 
 로컬 FastAPI·PostgreSQL 모드의 닉네임·키보드·터치와 저장 검사는 [BACKEND](BACKEND.md)의 실행 준비 후 `jumpbugi/`에서 `node tools/verify_local_backend.mjs "http://127.0.0.1:8000/?server=1"`로 수행합니다. 이어 `server/local.py verify-report`로 보고서의 UUID를 실제 DB와 대조합니다. 2026-11-27에는 Chrome·Edge 각각 10개 검사 묶음과 직접 SQL 대조가 통과했으며 자세한 범위는 [WEB_REVIEW](WEB_REVIEW.md)에 있습니다. 아래 휴대폰 접속 방법은 정적 게임의 확인이며 loopback 전용 API·DB의 모바일 운영 검증이 아닙니다.
 

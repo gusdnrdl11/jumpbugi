@@ -8,13 +8,20 @@ from urllib.request import Request, urlopen
 
 def main():
     root = Path(__file__).resolve().parents[1]
-    paths = ['index.html', 'style.css', 'src/app.js', 'src/api.js', 'src/engine.js', 'src/storage.js', 'favicon.svg']
+    paths = ['index.html', 'style.css', 'src/app.js', 'src/api.js', 'src/engine.js', 'src/storage.js',
+             'src/audio.js', 'favicon.svg', 'assets/audio/bgm/titlemugic.mp3',
+             'assets/audio/sfx/bugijump.mp3', 'assets/audio/sfx/gameover.mp3',
+             'assets/audio/sfx/highscore.mp3']
     checks = []
     for relative in paths:
+        local = (root / 'web' / relative).read_bytes()
         with urlopen(Request('https://gusdnrdl11.github.io/jumpbugi/' + relative,
                              headers={'Cache-Control': 'no-cache'}), timeout=20) as response:
-            remote = response.read(2_000_000).replace(b'\r\n', b'\n')
-        local = (root / 'web' / relative).read_bytes().replace(b'\r\n', b'\n')
+            # Allow the full title track; bound reads and compare MP3 bytes exactly.
+            remote = response.read(len(local) + 1 if Path(relative).suffix == '.mp3' else len(local) * 2 + 1)
+        if Path(relative).suffix != '.mp3':
+            remote = remote.replace(b'\r\n', b'\n')
+            local = local.replace(b'\r\n', b'\n')
         checks.append({'path': relative, 'matched': remote == local,
                        'sha256': hashlib.sha256(remote).hexdigest()})
     report = {'at': datetime.now(timezone.utc).isoformat(), 'passed': all(item['matched'] for item in checks),
