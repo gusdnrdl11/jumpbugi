@@ -1,6 +1,6 @@
 import { GameEngine } from './engine.js';
 import { PlayerStore } from './storage.js';
-import { serverConfiguration, LocalServerSync } from './api.js?v=20261129-ranking-1';
+import { serverConfiguration, LocalServerSync } from './api.js?v=20261201-offline-1';
 
 const WIDTH = 640;
 const HEIGHT = 360;
@@ -60,7 +60,7 @@ function changePhase(next) {
 function renderLeaderboard() {
   const server = serverSync.snapshot;
   const shared = server.enabled && server.leaderboard !== null;
-  const busy = server.enabled && (server.state === 'idle' || server.state === 'syncing');
+  const busy = server.enabled && !server.offline && (server.state === 'idle' || server.state === 'syncing');
   const list = $('ranking-list');
   const note = $('ranking-note');
   const status = $('ranking-status');
@@ -73,38 +73,39 @@ function renderLeaderboard() {
     ? '첫 플레이 후 내 기록이 표시됩니다.'
     : '이 브라우저에 저장된 기록입니다.';
   if (server.enabled) {
-    message = busy ? (shared ? '공동 기록을 새로고침하는 중…' : '공동 기록을 불러오는 중…')
-      : server.state === 'error' ? `${server.error} 플레이 기록은 이 브라우저에 보관됩니다.`
-      : '서버의 사용자별 최고 기록';
-    if (server.state === 'saved' && server.lastSavedRunId) message = '서버 저장 완료 · 사용자별 최고 기록';
-    if (server.state === 'error' && shared) message += ' 마지막 공동 기록을 표시합니다.';
-    if (server.pendingCount) message += ` 미전송 ${server.pendingCount}개.`;
-    if (server.state === 'error' && server.nicknamePending) message += ' 닉네임 반영도 대기 중입니다.';
-    if (!server.persistent && server.pendingCount) message += ' 전송 대기는 이번 접속 동안만 유지됩니다.';
-    if (server.localOnlyCount) message += ` 대기열 초과 ${server.localOnlyCount}개는 이 브라우저에만 보관됩니다.`;
+    message = '';
+    if (server.offline) message = '오프라인 모드';
+    else if (server.saveIssue === 'storage') message = '기록을 이 기기에 저장하지 못했어요.';
+    else if (server.saveIssue === 'rejected' || server.localOnlyCount) message = '일부 기록은 이 기기에만 보관돼요.';
+    else if (server.saveIssue === 'temporary') message = '기록을 저장하지 못했어요. 연결되면 다시 시도할게요.';
+    else if (server.state === 'error' && shared) message = '공동 기록을 불러오지 못했어요.';
   }
   note.classList.toggle('server-note', server.enabled);
-  note.dataset.state = server.enabled ? server.state : 'local';
+  note.dataset.state = server.enabled ? (server.offline ? 'offline' : server.state) : 'local';
   if (status.textContent !== message) status.textContent = message;
   retry.hidden = !server.enabled;
-  const retryLabel = busy ? '갱신 중' : server.state === 'error' || server.pendingCount ? '재시도' : '새로고침';
+  const needsRetry = server.state === 'error' || server.retryableCount > 0;
+  const retryLabel = needsRetry ? '다시 시도' : '새로고침';
   if (retry.textContent !== retryLabel) retry.textContent = retryLabel;
   // Keep the focused control in the DOM and tab order while an in-flight retry
   // is ignored. Replacing or natively disabling it can drop keyboard focus.
-  retry.setAttribute('aria-disabled', String(busy));
-  retry.setAttribute('aria-label', busy ? '공동 기록을 불러오는 중'
-    : server.state === 'error' || server.pendingCount ? '서버 연결 및 저장 재시도' : '공동 기록 새로고침');
+  retry.setAttribute('aria-disabled', String(busy || server.offline));
+  retry.setAttribute('aria-label', needsRetry ? '기록 저장 및 공동 기록 다시 시도' : '공동 기록 새로고침');
   $('ranking-best').textContent = store.results.length ? `${store.best.toLocaleString('ko-KR')}점` : '기록 없음';
-  $('storage-note').hidden = store.persistent;
-  if (!store.persistent) $('storage-note').textContent = '브라우저 저장소를 사용할 수 없어 닉네임과 기록은 이번 접속 동안만 보관해요.';
+  const temporaryStorage = !store.persistent || (server.enabled && !server.persistent
+    && (server.pendingCount > 0 || server.nicknamePending || server.saveIssue === 'storage'));
+  $('storage-note').hidden = !temporaryStorage;
+  if (temporaryStorage) $('storage-note').textContent = !store.persistent
+    ? '브라우저 저장소를 사용할 수 없어 닉네임과 기록은 이번 접속 동안만 보관해요.'
+    : '일부 저장은 이번 접속 동안만 유지돼요. 창을 닫기 전에 연결을 확인해 주세요.';
   list.setAttribute('aria-busy', String(busy));
-  list.dataset.state = !server.enabled ? 'local' : busy ? 'loading'
+  list.dataset.state = !server.enabled ? 'local' : server.offline ? 'offline' : busy ? 'loading'
     : server.state === 'error' ? 'error' : shared && server.leaderboard.length ? 'ready' : 'empty';
 
   // Server mode never presents browser-only results as a temporary shared board.
   // null means no successful response yet; [] is a successfully loaded empty board.
   const entries = shared ? server.leaderboard : server.enabled ? null : store.leaderboard();
-  const kind = entries === null ? (server.state === 'error' ? 'error' : 'loading')
+  const kind = entries === null ? (server.state === 'error' || server.offline ? 'error' : 'loading')
     : entries.length ? (server.enabled ? 'shared' : 'local') : 'empty';
   const rows = entries?.map(entry => ({ ...entry,
     displayName: !server.enabled && entry.player_id === store.identity.player_id
@@ -460,8 +461,8 @@ $('nickname-edit-button').addEventListener('click', editNickname);
 $('nickname-form').addEventListener('submit', saveNickname);
 $('nickname-cancel-button').addEventListener('click', closeNicknameEditor);
 $('server-retry-button').addEventListener('click', () => {
-  if (!serverSync.enabled || ['idle', 'syncing'].includes(serverSync.snapshot.state)) return;
-  void serverSync.retry();
+  if (!serverSync.enabled || serverSync.snapshot.offline || ['idle', 'syncing'].includes(serverSync.snapshot.state)) return;
+  void serverSync.retry({ manual: true });
 });
 $('nickname-form').addEventListener('keydown', event => {
   event.stopPropagation();
@@ -478,11 +479,20 @@ $('nickname-input').addEventListener('input', () => {
   $('nickname-input').removeAttribute('aria-invalid');
   $('nickname-error').textContent = '';
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden) pauseForBackground(); else previousTime = null; });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { pauseForBackground(); return; }
+  previousTime = null;
+  const server = serverSync.snapshot;
+  if (server.enabled && !server.offline && !server.retryScheduled
+      && (server.retryableCount > 0 || server.nicknamePending
+        || (server.state === 'error' && !server.rejectedCount))) void serverSync.retry();
+});
 window.addEventListener('blur', pauseForBackground);
 window.addEventListener('resize', syncCanvasResolution);
 if (serverSync.enabled) {
-  window.addEventListener('online', () => { void serverSync.retry(); });
+  window.addEventListener('offline', () => { serverSync.setOnline(false); });
+  window.addEventListener('online', () => { void serverSync.setOnline(true); });
+  if (navigator.onLine === false) serverSync.setOnline(false);
   void serverSync.retry();
 }
 load();

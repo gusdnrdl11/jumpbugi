@@ -349,7 +349,8 @@ try {
       await client.until(`${stateIs('syncing')} && document.querySelectorAll('#ranking-list .ranking-skeleton').length === 5`);
       assert.equal(await ev(noFlash), true, 'Seeded local records never appear in server ranking');
       assert.equal(await ev(`document.querySelector('#ranking-list').getAttribute('aria-busy')`), 'true');
-      assert.ok(await ev(`document.querySelector('#ranking-status').textContent.trim().length > 0`));
+      assert.equal(await ev(`document.querySelector('#ranking-status').textContent.trim()`), '',
+        'Loading uses skeletons without internal transmission status text');
       const loadingGeometry = await ev(geometry);
       await client.screenshot('initial-loading');
       await client.until(`document.querySelector('#ranking-list').children.length === 5`);
@@ -422,7 +423,11 @@ try {
       const timeoutStart = Date.now();
       await client.until(stateIs('error'), 8500);
       result.timeout_wait_ms = Date.now() - timeoutStart;
-      assert.match(await ev(`document.querySelector('#ranking-status').textContent`), /초과|시간/);
+      const timeoutNotice = await ev(`document.querySelector('#ranking-status').textContent.trim()
+        || document.querySelector('#ranking-list .ranking-error')?.textContent.trim() || ''`);
+      assert.ok(timeoutNotice.length > 0, 'A request timeout has a concise visible user notice');
+      assert.doesNotMatch(timeoutNotice,
+        /서버 검증|전송 대기|미전송|마지막 공동|닉네임 반영|갱신 중/);
       assert.equal(await ev(`document.querySelector('#ranking-list').getAttribute('aria-busy')`), 'false');
       assert.equal(await ev(`document.querySelectorAll('#ranking-list .ranking-skeleton').length`), 0);
       assert.equal(await ev(noFlash), true);

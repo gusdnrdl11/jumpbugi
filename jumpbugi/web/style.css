@@ -72,7 +72,6 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; user-sel
 .rank-name strong { display: block; font-size: 14px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: #3a5268; }
 .rank-name span { display: block; font-size: 12px; line-height: 1.4; color: #7c8da0; margin-top: 1px; font-variant-numeric: tabular-nums; }
 .rank-score { font-size: 17px; font-weight: 700; color: #354f68; font-variant-numeric: tabular-nums; }
-.ranking-list[aria-busy="true"] li:not(.ranking-skeleton) { opacity: .78; }
 .ranking-skeleton { pointer-events: none; }
 .skeleton-line { display: block; border-radius: 4px; background: linear-gradient(100deg, #edf2f6 25%, #f5f8fa 45%, #edf2f6 65%); background-size: 220% 100%; animation: ranking-shimmer 1.8s ease-in-out infinite; }
 .ranking-skeleton .rank-number .skeleton-line { width: 16px; height: 12px; }
@@ -99,10 +98,10 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; user-sel
 .nickname-error { color: #b34139; font-size: 12px; }
 .nickname-error:empty { display: none; }
 .ranking-note, .storage-note { font-size: 12px; color: #7c8da0; line-height: 1.5; margin-top: 10px; word-break: keep-all; }
-.ranking-note { min-block-size: 72px; }
+.ranking-note { min-block-size: 54px; }
 .ranking-note.server-note { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px 8px; }
 .ranking-status { min-width: 0; overflow-wrap: anywhere; }
-.ranking-note[data-state="error"] { color: #987431; }
+.ranking-note[data-state="error"], .ranking-note[data-state="offline"] { color: #987431; }
 .board-refresh { min-inline-size: 72px; margin-left: auto; }
 .board-refresh[aria-disabled="true"] { cursor: default; opacity: .55; }
 .storage-note { color: #987431; }

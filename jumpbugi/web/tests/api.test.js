@@ -37,7 +37,8 @@ function fakeServer(handler) {
 }
 
 function client(server, storage = new MemoryStorage(), options = {}) {
-  return new LocalServerSync({ enabled: true, identity, storage, fetch: server.fetch, ...options });
+  return new LocalServerSync({ enabled: true, identity, storage, fetch: server.fetch,
+    logger: { debug() {}, warn() {} }, ...options });
 }
 
 function cloudClient(server, storage = new MemoryStorage(), options = {}) {
@@ -136,13 +137,17 @@ test('unverified cloud round stays pending while subsequent valid rounds can sav
       rejectedId = body.run_id;
       throw new Error('offline before start');
     }
-    if (path === '/api/runs' && body.run_id === rejectedId) return response({}, 422);
+    if (path === '/api/runs' && body.run_id === rejectedId) {
+      return response({ detail: 'A valid server run start is required.' }, 422);
+    }
   });
   const storage = new MemoryStorage();
   const { sync } = cloudClient(server, storage);
   const first = { ...run(), run_id: sync.beginRun(), nickname: '예전부기' };
   await sync.submit(first);
-  assert.equal(sync.snapshot.state, 'error');
+  assert.equal(sync.snapshot.state, 'saved');
+  assert.equal(sync.snapshot.saveIssue, 'rejected');
+  assert.equal(sync.snapshot.rejectedCount, 1);
   assert.deepEqual(JSON.parse(storage.getItem(CLOUD_PENDING_KEY)), [first]);
   const second = { ...run(), run_id: sync.beginRun() };
   await sync.submit(second);
@@ -407,7 +412,8 @@ test('conflicting or unacknowledged runs remain queued rather than being silentl
     const server = fakeServer(path => path === '/api/runs' ? result : undefined);
     const sync = client(server);
     await sync.submit(run());
-    assert.equal(sync.snapshot.state, 'error');
+    assert.equal(sync.snapshot.state, result.status === 409 ? 'saved' : 'error');
+    assert.equal(sync.snapshot.rejectedCount, result.status === 409 ? 1 : 0);
     assert.equal(sync.snapshot.pendingCount, 1);
     assert.equal(sync.snapshot.lastSavedRunId, null);
   }

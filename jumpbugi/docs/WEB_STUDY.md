@@ -1,6 +1,6 @@
 # 점프부기 웹 버전 스터디 — 코드에서 전체 구조까지
 
-**2026-12-01 현재 소스 대조:** 웹 게임 버전은 `0.1.0`이며 공개 랭킹 로딩·오류/재시도·캐시 구분, Oracle API 연결까지 반영했습니다. 학습 문서 정리 이후 별도 사용자 요청으로 [월초 계측 차단 복구와 실제 공개 저장](INCIDENT_2026-12-01_API.md)을 검증했습니다. 웹 런타임은 변경하지 않았습니다. 웹 학습 내용은 이 문서에서 관리하고 이전 이름·정리 이력은 [CHANGELOG](CHANGELOG.md)에 보존합니다.
+**2026-12-01 현재 소스 대조:** 웹 게임 버전은 `0.1.0`입니다. 공개 운영의 [월초 계측 차단 복구](INCIDENT_2026-12-01_API.md)와 후속 로컬 후보의 [오프라인 재전송·UI 개선](OFFLINE_SYNC.md)을 구분합니다. 후보 캐시 태그는 `20261201-offline-1`이며 공개 배포는 별도 확인 대상입니다. 웹 학습 내용은 이 문서에서 관리하고 이전 이름·정리 이력은 [CHANGELOG](CHANGELOG.md)에 보존합니다.
 
 이 문서는 JavaScript와 웹 게임이 처음인 사람을 위한 한 권의 학습 자료입니다. 먼저 게임을 실행하고, 파일 세 개의 역할을 이해한 다음, Space 한 번이 점프로 바뀌는 과정을 따라갑니다. 처음부터 모든 수식을 외울 필요는 없습니다.
 
@@ -171,8 +171,8 @@ pygame/
 `jumpbugi/web/index.html`의 `<head>`에 두 연결이 있습니다.
 
 ```html
-<link rel="stylesheet" href="./style.css?v=20261129-ranking-1">
-<script type="module" src="./src/app.js?v=20261129-ranking-1"></script>
+<link rel="stylesheet" href="./style.css?v=20261201-offline-1">
+<script type="module" src="./src/app.js?v=20261201-offline-1"></script>
 ```
 
 첫 줄은 CSS, 둘째 줄은 JavaScript 시작 파일을 불러옵니다. `type="module"`이므로 app.js에서 import를 쓸 수 있습니다. `?v=...`는 현재 배포 파일의 캐시 구분값이지 게임 물리 버전이나 API 주소 선택값이 아닙니다. 변경된 api.js import에도 같은 값이 붙어 있습니다.
@@ -631,7 +631,7 @@ jumpbugi.web.v1.results
 
 서버 모드의 저장은 `setNickname()` → `LocalServerSync.syncIdentity()` → `registerIdentity()` → `POST /api/players` 순서로 이어집니다. `players.nickname`은 현재 이름, `runs.nickname`은 플레이 당시 이름입니다. 공동 랭킹은 현재 이름을 표시하고 과거 결과와 미전송 대기열은 원래 이름을 유지합니다.
 
-판이 끝나면 로컬 결과를 먼저 보관하고 API 대기열에 넣습니다. 로컬 서버는 `jumpbugi.web.v1.pending`, 공개 모드는 `jumpbugi.web.v1.cloud-pending`을 사용하며 각각 최대 50개입니다. API가 같은 run_id로 재시도해 중복 저장을 막고, 과거 로컬 기록의 일괄 전송·이름 일괄 변경은 하지 않습니다. 공개 모드는 브라우저 Bearer 소유권과 판 시작 확인도 사용하지만 로그인 계정이나 게임 재연산은 아닙니다. 초반에는 이 통신 세부를 건너뛰어도 됩니다. [BACKEND](BACKEND.md)를 참고하세요.
+판이 끝나면 로컬 결과를 먼저 보관하고 API 대기열에 넣습니다. 로컬 서버는 `jumpbugi.web.v1.pending`, 공개 모드는 `jumpbugi.web.v1.cloud-pending`을 사용합니다. 후보의 새 활성 대기 상한은 50개이고, 거부된 원본은 보존한 채 각 키의 `.status`에 별도 표시합니다. 일시 장애는 연결 복구·재접속·5~60초 간격으로 다시 보내지만, 명확한 영구 거부는 반복하지 않습니다. 같은 run_id를 유지해 중복을 막고 과거 이름을 바꾸지 않습니다. 공개 모드는 Bearer 소유권과 판 시작 확인을 사용하며, 완료한 오프라인 판의 시작을 뒤늦게 만들어 주지 않습니다. 초반에는 이 통신 세부를 건너뛰어도 됩니다. [처리 기준](OFFLINE_SYNC.md)·[BACKEND](BACKEND.md)를 참고하세요.
 
 이 결과는 **판 종료 요약**입니다. 점프 직전 상태·행동 시각·입력 순서가 없으므로 이 DB만으로 사람의 시연을 복원해 모방학습할 수 없습니다. 새 실험 데이터는 [게임 AI 학습 설계](GAME_AI_STUDY.md)의 후속 과제입니다.
 

@@ -6,6 +6,23 @@ export const CLOUD_ORIGINS = Object.freeze([
   'https://gusdnrdl11.github.io',
 ]);
 const CREDENTIAL_PREFIX = 'jumpbugi.web.v1.api-credential.';
+export const RETRY_BASE_MS = 5000;
+export const RETRY_MAX_MS = 60000;
+
+const validationReasons = new Map([
+  ['Result is outside the supported game bounds.', 'invalid_run'],
+  ['A valid server run start is required.', 'missing_start'],
+  ['Survival time exceeds server elapsed time.', 'elapsed_time'],
+  ['Result timestamp is outside the seven-day submission window.', 'timestamp_window'],
+]);
+const runFields = ['player_id', 'nickname', 'run_id', 'score', 'survival_time', 'game_version',
+  'played_at', 'death_obstacle', 'max_speed', 'device_type'];
+const runDefaults = { death_obstacle: null, max_speed: 1, device_type: 'desktop' };
+const runValue = (run, key) => run[key] === undefined && Object.hasOwn(runDefaults, key)
+  ? runDefaults[key] : run[key];
+const sameRun = (expected, saved) => runFields.every(key => key === 'played_at'
+  ? Number.isFinite(Date.parse(expected[key])) && Date.parse(expected[key]) === Date.parse(saved[key])
+  : runValue(expected, key) === runValue(saved, key));
 
 // Other sites, LAN addresses, file URLs and query parameters cannot choose an API.
 export function serverConfiguration(location) {
@@ -31,12 +48,27 @@ const validLeader = row => row && typeof row.nickname === 'string'
 export class LocalServerSync {
   constructor({ enabled = false, identity, storage, fetch = globalThis.fetch,
     onChange = () => {}, timeoutMs = 5000, cloud = false, apiBase = '',
-    crypto = globalThis.crypto } = {}) {
+    crypto = globalThis.crypto, online = globalThis.navigator?.onLine !== false,
+    schedule = globalThis.setTimeout, cancel = globalThis.clearTimeout, now = Date.now,
+    logger = globalThis.console } = {}) {
     this.enabled = enabled;
     this.cloud = cloud;
     this.apiBase = apiBase;
     this.crypto = crypto;
     this.pendingKey = cloud ? CLOUD_PENDING_KEY : PENDING_KEY;
+    this.statusKey = this.pendingKey + '.status';
+    this.held = new Map();
+    this.online = online;
+    this.schedule = schedule.bind(globalThis);
+    this.cancel = cancel.bind(globalThis);
+    this.now = now;
+    this.logger = logger;
+    this.retryTimer = null;
+    this.retryAttempts = 0;
+    this.rateLimitUntil = 0;
+    this.retryNeeded = false;
+    this.saveIssue = null;
+    this.disposed = false;
     this.credential = null;
     this.credentialError = '';
     this.activeRun = null;
@@ -56,6 +88,7 @@ export class LocalServerSync {
     this.latestRunId = null;
     this.registeredNickname = null;
     this.inFlight = null;
+    this.registrationFlight = null;
     this.storage = null;
     if (!enabled) return;
     try {
@@ -68,7 +101,16 @@ export class LocalServerSync {
           || seen.has(run.run_id)) return false;
         seen.add(run.run_id);
         return true;
-      }).slice(0, MAX_PENDING_RUNS);
+      });
+      const statuses = JSON.parse(this.storage?.getItem(this.statusKey) ?? '{}');
+      if (!statuses || typeof statuses !== 'object' || Array.isArray(statuses)) throw new Error('Invalid queue status');
+      for (const run of this.pending) {
+        const status = statuses[run.run_id];
+        if (status && ['rejected', 'review'].includes(status.state)
+            && typeof status.reason === 'string' && Number.isInteger(status.status)) {
+          this.held.set(run.run_id, { state: status.state, reason: status.reason, status: status.status });
+        }
+      }
       this.latestRunId = this.pending.at(-1)?.run_id ?? null;
     } catch { this.persistent = false; }
     if (this.cloud) {
@@ -87,8 +129,12 @@ export class LocalServerSync {
   }
 
   get snapshot() {
+    const rejectedCount = this.pending.filter(run => this.held.has(run.run_id)).length;
     return Object.freeze({ enabled: this.enabled, cloud: this.cloud, state: this.state,
       pendingCount: this.pending.length, persistent: this.persistent,
+      retryableCount: this.pending.length - rejectedCount, rejectedCount,
+      offline: !this.online, retryScheduled: this.retryTimer !== null,
+      saveIssue: !this.persistent && this.pending.length ? 'storage' : this.saveIssue,
       localOnlyCount: this.localOnlyCount, lastSavedRunId: this.lastSavedRunId,
       latestRunId: this.latestRunId,
       latestPending: this.pending.some(run => run.run_id === this.latestRunId),
@@ -100,11 +146,83 @@ export class LocalServerSync {
 
   notify() { this.onChange(this.snapshot); }
 
-  persist() {
+  diagnostic(event, { stage, status, reason, retryInMs } = {}) {
+    // No token, identifier, nickname, response body, or gameplay payload in logs.
+    try { this.logger?.[status || reason ? 'warn' : 'debug']?.('[점프부기 전송]',
+      { event, stage, status, reason, retryInMs, pending: this.pending.length, held: this.held.size }); }
+    catch { /* Developer logging must not interrupt local preservation. */ }
+  }
+
+  readQueue() {
+    const value = JSON.parse(this.storage?.getItem(this.pendingKey) ?? '[]');
+    if (!Array.isArray(value)) throw new Error('Invalid pending queue');
+    return value;
+  }
+
+  persist(acknowledged = null) {
     try {
       if (!this.storage) this.persistent = false;
-      else this.storage.setItem(this.pendingKey, JSON.stringify(this.pending));
-    } catch { this.persistent = false; }
+      else {
+        // Preserve foreign, duplicate and legacy entries. Only an acknowledged
+        // unchanged payload may be removed; loading an old queue never trims it.
+        const kept = this.readQueue().filter(item => !acknowledged || !item || !sameRun(acknowledged, item));
+        for (const run of this.pending) {
+          if ((!acknowledged || !sameRun(acknowledged, run))
+              && !kept.some(item => item?.player_id === run.player_id && item?.run_id === run.run_id)) kept.push(run);
+        }
+        this.storage.setItem(this.pendingKey, JSON.stringify(kept));
+      }
+    } catch {
+      this.persistent = false;
+      this.diagnostic('storage_failed', { stage: 'queue', reason: 'storage_unavailable' });
+    }
+  }
+
+  persistStatuses(acknowledgedId = null) {
+    try {
+      if (!this.storage) { this.persistent = false; return; }
+      const statuses = JSON.parse(this.storage.getItem(this.statusKey) ?? '{}');
+      if (!statuses || typeof statuses !== 'object' || Array.isArray(statuses)) throw new Error('Invalid queue status');
+      for (const [id, status] of this.held) statuses[id] = status;
+      if (acknowledgedId) delete statuses[acknowledgedId];
+      this.storage.setItem(this.statusKey, JSON.stringify(statuses));
+    } catch {
+      this.persistent = false;
+      this.diagnostic('storage_failed', { stage: 'status', reason: 'storage_unavailable' });
+    }
+  }
+
+  clearRetry() {
+    if (this.retryTimer !== null) this.cancel(this.retryTimer);
+    this.retryTimer = null;
+  }
+
+  scheduleRetry() {
+    if (this.disposed || !this.enabled || !this.online || !this.retryNeeded || this.retryTimer !== null) return;
+    const delay = Math.max(Math.min(RETRY_BASE_MS * 2 ** Math.min(this.retryAttempts++, 4), RETRY_MAX_MS),
+      this.rateLimitUntil - this.now());
+    this.retryTimer = this.schedule(() => {
+      this.retryTimer = null;
+      void this.retry();
+    }, delay);
+    this.retryTimer?.unref?.();
+    this.diagnostic('retry_scheduled', { retryInMs: delay });
+    this.notify();
+  }
+
+  setOnline(online) {
+    this.online = Boolean(online);
+    if (!this.online) {
+      this.clearRetry();
+      this.notify();
+      return Promise.resolve(this.snapshot);
+    }
+    return this.retry();
+  }
+
+  dispose() {
+    this.disposed = true;
+    this.clearRetry();
   }
 
   async request(path, method = 'GET', body) {
@@ -112,6 +230,7 @@ export class LocalServerSync {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
+      if (!this.online) throw new TypeError('Offline');
       const headers = {};
       if (body !== undefined) headers['Content-Type'] = 'application/json';
       if (this.cloud && /^\/api\/(?:players|runs|run-start)(?:[?\/]|$)/.test(path)) {
@@ -124,15 +243,38 @@ export class LocalServerSync {
           body: JSON.stringify(body),
         }) });
       if (!response.ok) {
+        let detail;
+        try { detail = (await response.json()).detail; } catch { /* Status remains authoritative. */ }
         const error = new Error(response.status === 403 && this.cloud
           ? '이 브라우저의 서버 식별을 확인할 수 없습니다. 기존 로컬 기록은 유지됩니다.'
           : `서버 응답 ${response.status}`);
         error.status = response.status;
+        error.reason = response.status === 409 ? 'run_conflict'
+          : Array.isArray(detail) ? 'invalid_run' : validationReasons.get(detail) ?? 'http_error';
+        error.retryable = [408, 425, 429].includes(response.status) || response.status >= 500;
+        const retryAfter = response.headers?.get?.('Retry-After');
+        if (response.status === 429 && retryAfter) {
+          const seconds = Number(retryAfter);
+          const until = Number.isFinite(seconds) ? this.now() + Math.max(0, seconds) * 1000 : Date.parse(retryAfter);
+          if (Number.isFinite(until)) this.rateLimitUntil = Math.max(this.rateLimitUntil, until);
+        }
         throw error;
       }
-      return await response.json();
+      try { return await response.json(); }
+      catch {
+        const error = new Error('서버 응답 형식이 올바르지 않습니다.');
+        error.reason = 'invalid_response';
+        error.retryable = false;
+        throw error;
+      }
     } catch (error) {
-      if (controller.signal.aborted) throw new Error('서버 응답 시간이 초과되었습니다.');
+      if (controller.signal.aborted) {
+        const timeout = new Error('서버 응답 시간이 초과되었습니다.');
+        timeout.reason = 'timeout';
+        timeout.retryable = true;
+        throw timeout;
+      }
+      if (!error.status && !error.reason) { error.reason = 'network'; error.retryable = true; }
       throw error;
     } finally { clearTimeout(timer); }
   }
@@ -163,10 +305,11 @@ export class LocalServerSync {
         });
         if (started.run_id !== round.runId) throw new Error('서버 시작 응답이 다릅니다.');
         return true;
-      } catch {
+      } catch (error) {
         this.state = 'error';
         this.error = '이번 판의 서버 시작을 확인하지 못했습니다. 기록은 이 브라우저에 보관됩니다.';
         this.notify();
+        this.diagnostic('start_failed', { stage: 'run-start', status: error.status, reason: error.reason });
         return false;
       }
     })();
@@ -181,11 +324,13 @@ export class LocalServerSync {
     }
     this.latestRunId = run.run_id;
     if (!this.pending.some(item => item.run_id === run.run_id)) {
-      if (this.pending.length >= MAX_PENDING_RUNS) {
+      if (this.pending.filter(item => !this.held.has(item.run_id)).length >= MAX_PENDING_RUNS) {
         this.runStarts.delete(run.run_id);
         this.localOnlyCount++;
         this.state = 'error';
         this.error = '전송 대기열이 가득 찼습니다.';
+        this.saveIssue = 'rejected';
+        this.diagnostic('queue_full', { stage: 'queue', reason: 'queue_capacity' });
         this.notify();
         return Promise.resolve(this.snapshot);
       }
@@ -196,20 +341,49 @@ export class LocalServerSync {
     return this.retry();
   }
 
-  retry() {
-    if (!this.enabled) return Promise.resolve(this.snapshot);
+  retry({ manual = false } = {}) {
+    if (!this.enabled || this.disposed) return Promise.resolve(this.snapshot);
     if (this.inFlight) return this.inFlight;
+    if (!this.online) {
+      this.state = 'error';
+      this.error = '오프라인 상태입니다.';
+      this.notify();
+      return Promise.resolve(this.snapshot);
+    }
+    if (this.rateLimitUntil > this.now()) {
+      this.retryNeeded = true;
+      this.scheduleRetry();
+      return Promise.resolve(this.snapshot);
+    }
+    if (manual) {
+      // Unclassified validation errors can be reviewed explicitly. Definite
+      // permanent rejections are never sent again, including on manual refresh.
+      for (const [id, status] of this.held) if (status.state === 'review') {
+        this.held.delete(id);
+        this.persistStatuses(id);
+      }
+    }
+    this.clearRetry();
+    this.retryNeeded = false;
     this.state = 'syncing';
     this.error = '';
     this.notify();
-    this.inFlight = this.flush().finally(() => { this.inFlight = null; });
+    this.inFlight = this.flush().finally(() => {
+      this.inFlight = null;
+      this.scheduleRetry();
+    });
     return this.inFlight;
   }
 
   syncIdentity() { return this.retry(); }
 
   async registerIdentity() {
-    do {
+    if (this.registrationFlight) {
+      await this.registrationFlight;
+      if (this.registeredNickname !== this.identity.nickname) return this.registerIdentity();
+      return;
+    }
+    const operation = (async () => { do {
       // A name can change while this request is in flight. Acknowledge only
       // its snapshot, then register the latest identity before finishing.
       const identity = { ...this.identity };
@@ -218,37 +392,52 @@ export class LocalServerSync {
         throw new Error('서버 사용자 응답이 다릅니다.');
       }
       this.registeredNickname = identity.nickname;
-    } while (this.registeredNickname !== this.identity.nickname);
+    } while (this.registeredNickname !== this.identity.nickname); })();
+    this.registrationFlight = operation;
+    try { await operation; }
+    finally { if (this.registrationFlight === operation) this.registrationFlight = null; }
   }
 
   async flush() {
-    const rejected = new Set();
+    const deferred = new Set();
     try {
       if (!this.cloud || this.registeredNickname !== this.identity.nickname) await this.registerIdentity();
       do {
         if (this.registeredNickname !== this.identity.nickname) await this.registerIdentity();
         let run;
-        while ((run = this.pending.find(item => !rejected.has(item.run_id)))) {
+        while ((run = this.pending.find(item => !this.held.has(item.run_id) && !deferred.has(item.run_id)))) {
           // An unsuccessful start is never invented later during retries. A lost
           // response may still have reached the server, so let the result decide.
           if (this.runStarts.has(run.run_id)) await this.runStarts.get(run.run_id);
           let saved;
           try { saved = await this.request('/api/runs', 'POST', run); }
           catch (error) {
-            if (!this.cloud || ![409, 422].includes(error.status)) throw error;
+            if (![409, 422, 413].includes(error.status)) throw error;
+            if (error.reason === 'elapsed_time') {
+              deferred.add(run.run_id);
+              this.diagnostic('run_deferred', { stage: 'runs', status: error.status, reason: error.reason });
+              continue;
+            }
             // Keep rejected results intact, but allow subsequent valid rounds
             // to sync instead of trapping the whole queue behind one round.
-            rejected.add(run.run_id);
+            const definite = error.status === 409 || error.status === 413
+              || ['invalid_run', 'missing_start'].includes(error.reason);
+            this.held.set(run.run_id, { state: definite ? 'rejected' : 'review',
+              status: error.status, reason: error.status === 413 ? 'request_too_large' : error.reason });
+            this.persistStatuses();
+            this.diagnostic('run_held', { stage: 'runs', status: error.status,
+              reason: this.held.get(run.run_id).reason });
             this.runStarts.delete(run.run_id);
             continue;
           }
-          if (saved.run_id !== run.run_id || saved.player_id !== run.player_id) {
+          if (!sameRun(run, saved)) {
             throw new Error('서버 저장 응답이 다릅니다.');
           }
           this.pending.splice(this.pending.indexOf(run), 1);
           this.runStarts.delete(run.run_id);
           this.lastSavedRunId = run.run_id;
-          this.persist();
+          this.persist(run);
+          this.persistStatuses(run.run_id);
         }
         if (this.registeredNickname !== this.identity.nickname) continue;
         const board = await this.request('/api/leaderboard?limit=5');
@@ -257,13 +446,21 @@ export class LocalServerSync {
         }
         if (this.registeredNickname === this.identity.nickname) this.leaderboard = board.items.slice(0, 5);
         // A game can finish or a name can change while the board is loading.
-      } while (this.pending.some(run => !rejected.has(run.run_id))
+      } while (this.pending.some(run => !this.held.has(run.run_id) && !deferred.has(run.run_id))
         || this.registeredNickname !== this.identity.nickname);
-      this.state = rejected.size ? 'error' : 'saved';
-      if (rejected.size) this.error = `${rejected.size}개 기록의 서버 검증을 통과하지 못했습니다. 전송 대기와 로컬 기록을 유지합니다.`;
+      this.state = deferred.size ? 'error' : 'saved';
+      this.saveIssue = deferred.size ? 'temporary' : this.held.size || this.localOnlyCount ? 'rejected' : null;
+      if (!deferred.size) this.retryAttempts = 0;
+      this.retryNeeded = deferred.size > 0;
+      this.diagnostic('sync_complete');
     } catch (error) {
       this.state = 'error';
       this.error = error.message || '서버에 연결할 수 없습니다.';
+      this.retryNeeded = error.retryable === true;
+      this.saveIssue = this.pending.some(run => !this.held.has(run.run_id)) ? 'temporary'
+        : this.held.size ? 'rejected' : null;
+      this.diagnostic('sync_failed', { stage: 'sync', status: error.status,
+        reason: error.reason ?? 'invalid_response' });
       // Keep the last successful server board visible during failed refreshes.
       // null means no server response yet; [] is a valid empty server board.
     }
