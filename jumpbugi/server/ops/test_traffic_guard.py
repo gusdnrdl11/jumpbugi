@@ -1,5 +1,5 @@
 """Portable policy checks; never invoke systemctl or inspect live counters."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -84,6 +84,55 @@ class GuardPolicyTests(unittest.TestCase):
                                'ens3', after_error, december)
         self.assertEqual((action, state['tx'], state['errors']), ('ok', 1, 0))
 
+    def test_month_boundary_delayed_publication_blocks_after_three_polls(self):
+        # A fresh-enough November snapshot can lack December until vnStat saves.
+        # These are synthetic timestamps matching the observed guard poll spacing.
+        december = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        november_tx = 300_000_000
+        document = fixture(november_tx, month=11,
+                           timestamp=(december - timedelta(seconds=30)).timestamp())
+        previous = {'month': '2026-11', 'tx': november_tx, 'errors': 0}
+        for number, (seconds, expected) in enumerate(
+                [(7, 'error'), (68, 'error'), (129, 'block')], start=1):
+            with self.subTest(seconds=seconds):
+                previous, action = assess(document, 'ens3',
+                                          json.loads(json.dumps(previous)),
+                                          december + timedelta(seconds=seconds))
+                self.assertEqual((action, previous['errors']), (expected, number))
+                self.assertEqual((previous['month'], previous['tx']),
+                                 ('2026-11', november_tx))
+                self.assertEqual(previous['reason'], 'telemetry_error')
+                self.assertIn('current UTC calendar month', previous['detail'])
+
+    def test_month_boundary_publication_within_ninety_seconds_recovers(self):
+        # Model publication delays only; this does not run or configure vnStat.
+        december = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        november_tx = 300_000_000
+        for delay, expected_actions in [(60, ['error', 'ok', 'ok']),
+                                         (90, ['error', 'error', 'ok'])]:
+            with self.subTest(publication_delay_seconds=delay):
+                previous = {'month': '2026-11', 'tx': november_tx, 'errors': 0}
+                actions = []
+                for seconds in (7, 68, 129):
+                    published = seconds >= delay
+                    timestamp = (december + timedelta(seconds=delay) if published
+                                 else december - timedelta(seconds=30)).timestamp()
+                    document = fixture(10_000 if published else november_tx,
+                                       month=12 if published else 11, timestamp=timestamp)
+                    previous, action = assess(document, 'ens3',
+                                              json.loads(json.dumps(previous)),
+                                              december + timedelta(seconds=seconds))
+                    actions.append(action)
+                self.assertEqual(actions, expected_actions)
+                self.assertEqual((previous['month'], previous['tx'], previous['errors']),
+                                 ('2026-12', 10_000, 0))
+                self.assertNotIn('detail', previous)
+                # A real month change must not relax the existing quota limits.
+                now = december + timedelta(seconds=130)
+                for tx, expected in [(5_000_000_000, 'warn'), (10_000_000_000, 'block')]:
+                    self.assertEqual(assess(fixture(tx, month=12, timestamp=now.timestamp()),
+                                            'ens3', previous, now)[1], expected)
+
     def test_clock_month_rollback_keeps_the_saved_counter_and_blocks(self):
         previous = {'month': '2026-12', 'tx': 7_000_000_000, 'errors': 2}
         state, action = assess(fixture(1), 'ens3', previous, NOW)
@@ -147,7 +196,7 @@ class GuardPolicyTests(unittest.TestCase):
             traffic_guard.main()
             stopped.assert_not_called()
 
-    def recovery_check(self, directory, result):
+    def recovery_check(self, directory, result, *, now=NOW):
         with patch('sys.argv', ['traffic_guard.py', '--check-recovery']), \
                 patch.dict(os.environ, {'DEV_LAB_INTERFACE': 'ens3'}, clear=True), \
                 patch.object(traffic_guard, 'STATE_DIR', directory), \
@@ -155,7 +204,7 @@ class GuardPolicyTests(unittest.TestCase):
                 patch.object(traffic_guard.subprocess, 'run') as command, \
                 patch.object(traffic_guard, 'atomic_json') as write, \
                 patch('builtins.print') as output:
-            clock.now.return_value = NOW
+            clock.now.return_value = now
             if isinstance(result, Exception):
                 command.side_effect = result
             else:
@@ -175,6 +224,23 @@ class GuardPolicyTests(unittest.TestCase):
             status, report = self.recovery_check(directory, fixture(6_000_000_001))
             self.assertEqual((status, report['recovery_ready'], report['latched']), (0, True, True))
             self.assertEqual((directory / 'blocked').read_text(encoding='utf-8'), 'quota')
+            self.assertEqual((directory / 'state.json').read_text(encoding='utf-8'), original)
+            self.assertEqual(sorted(path.name for path in directory.iterdir()), ['blocked', 'state.json'])
+
+    def test_month_boundary_recovery_check_preserves_latch_and_saved_state(self):
+        now = datetime(2026, 12, 1, 0, 3, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            latch = json.dumps({'reason': 'telemetry_error', 'at': now.timestamp() - 51})
+            original = json.dumps({'month': '2026-11', 'tx': 300_000_000, 'errors': 3})
+            (directory / 'blocked').write_text(latch, encoding='utf-8')
+            (directory / 'state.json').write_text(original, encoding='utf-8')
+            status, report = self.recovery_check(
+                directory, fixture(10_000, month=12, timestamp=now.timestamp()), now=now)
+            self.assertEqual((status, report['recovery_ready'], report['latched']), (0, True, True))
+            self.assertEqual((report['month'], report['tx'], report['errors']),
+                             ('2026-12', 10_000, 0))
+            self.assertEqual((directory / 'blocked').read_text(encoding='utf-8'), latch)
             self.assertEqual((directory / 'state.json').read_text(encoding='utf-8'), original)
             self.assertEqual(sorted(path.name for path in directory.iterdir()), ['blocked', 'state.json'])
 

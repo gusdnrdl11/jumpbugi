@@ -2,7 +2,11 @@
 
 `../desktop_prototype/`의 Pygame 게임을 브라우저로 옮긴 독립 프로토타입입니다. 실행에 필요한 이미지와 충돌 마스크를 이 폴더에 복사했으므로 `web/`만 따로 옮겨도 정적 게임으로 실행됩니다. 별도 로컬 FastAPI 서버에서는 PostgreSQL 저장·공동 기록 모드를 선택할 수 있습니다. 웹 실행은 Python 게임이나 `txt/high_score.txt`를 읽거나 쓰지 않으며, Pygame의 논리 화면은 480×360으로 유지합니다. 현재 두 버전의 낮·밤 슬롯 길이는 25초입니다.
 
-처음 공부한다면 [WEB_STUDY](../docs/WEB_STUDY.md)를 먼저 읽으세요. 전체 구조는 [ARCHITECTURE](../docs/ARCHITECTURE.md#웹-이식본-구조), 날짜별 점검 결과와 한계는 [WEB_REVIEW](../docs/WEB_REVIEW.md), 미완료 작업은 [TODO](../docs/TODO.md)에 있습니다. 웹 학습 문서의 관리본은 `docs/WEB_STUDY.md`이며, 기술별 학습 순서는 [LEARNING_ROADMAP](../docs/LEARNING_ROADMAP.md)에 있습니다. 문서 링크는 저장소 소스 트리 기준이며 GitHub Pages 배포에는 `docs/`가 포함되지 않습니다.
+웹 코드의 해설은 [WEB_STUDY](../docs/WEB_STUDY.md)에 있습니다. 전체 구조는 [ARCHITECTURE](../docs/ARCHITECTURE.md#웹-이식본-구조), 날짜별 점검 결과와 한계는 [WEB_REVIEW](../docs/WEB_REVIEW.md), 미완료 작업은 [TODO](../docs/TODO.md)에 있습니다. 문서 링크는 저장소 소스 트리 기준이며 GitHub Pages 배포에는 `docs/`가 포함되지 않습니다.
+
+**2026-12-01 학습 기준:** 전공과 관계없이 아주 기초적인 수준에서 시작합니다. [주 15시간 겨울방학 로드맵](../docs/LEARNING_ROADMAP.md)에 따라 Python 실행·변수·함수부터 작은 Pygame 게임을 만든 뒤, 웹은 입력·점프·화면·저장의 같은 동작만 비교합니다. 서버·DB 전체를 먼저 이해하는 과정은 필요하지 않습니다. [NPC·모방학습·강화학습 설계](../docs/GAME_AI_STUDY.md)는 이후 단계의 계획이며 현재 웹 게임에 학습 모델이 들어 있다는 뜻은 아닙니다.
+
+**2026-12-01 연결 장애 복구:** `Failed to fetch`의 원인은 월초 vnStat 발행 지연으로 생긴 웹 차단이었습니다. 승인 후 수집기 저장 주기만 수정·복구했고 공개 PC 2환경·모바일 모사의 실제 저장과 백업 재실행 후 접속을 확인했습니다. 웹 코드·저장소·DB 구조·기존 제한은 유지합니다. [상세 결과와 기기 검증 범위](../docs/INCIDENT_2026-12-01_API.md)를 따릅니다.
 
 ## 클라우드 연동과 현재 운영 경계
 

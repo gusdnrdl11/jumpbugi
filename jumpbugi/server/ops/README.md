@@ -65,6 +65,23 @@ sudo /usr/bin/env DEV_LAB_INTERFACE=enp0s6 /usr/bin/python3 /usr/local/sbin/dev-
 
 `fixtures/vnstat-2.12-format.json`은 서버 조사에서 확인한 vnStat 2.12·JSON v2·`enp0s6`·갱신 timestamp·월별 bytes 필드 형식을 사용하는 **합성 수치**다. 실제 서버의 트래픽 기록이 아니다. 테스트는 고정 UTC 시각에서 이 형식을 검사하며 실제 현재 시각으로 실행하면 오래된 데이터로 판단하는 것이 정상이다.
 
+### 2026-12-01 월 경계 장애와 수집 주기 운영 계약
+
+운영 조사에서 vnStat **2.12**, `UpdateInterval=20초`, `PollInterval=5초`, `SaveInterval=5분`을 확인했다. UTC 월 경계에 인터페이스의 메모리 계측과 조회용 DB 발행 시점이 달라, 현재 월 행이 아직 없는 상태를 guard가 60초 간격으로 세 번 읽고 두 공개 서비스를 차단했다. 새 월 행은 이 오류 누적 이후 조회 가능해졌다. 600초보다 신선한 기존 timestamp만으로 현재 월 행의 존재까지 보장할 수는 없다. 이 장애는 PostgreSQL 백업이 운영 데이터를 지웠다는 근거가 아니다.
+
+승인된 수정 범위는 `/etc/vnstat.conf`의 **`SaveInterval 5`를 `SaveInterval 1`로 바꾸는 것**이다. UpdateInterval·PollInterval과 누적 계측 DB는 유지한다. 실제 unit의 reload가 SIGHUP임을 확인하고 `systemctl reload vnstat.service`로 반영하며, 재시작 대신 기존 PID와 누적 사용량 보존을 확인한다. SIGHUP은 캐시 저장·설정 다시 읽기를 수행한다. 설정별 초/분 단위와 reload 동작은 설치 버전의 [vnStat 2.12 설정 문서](https://github.com/vergoh/vnstat/blob/v2.12/man/vnstat.conf.5), [vnStat 2.12 daemon 문서](https://github.com/vergoh/vnstat/blob/v2.12/man/vnstatd.8)를 따른다.
+
+**보호 계약은 그대로 유지한다:** 5GB 경고·10GB 차단, 연속 오류 3회, stale 상한 600초, 기존 latch 경로와 운영자의 명시적인 복구 절차다. 월초 행 누락을 송신량 0으로 바꾸거나, 월이 바뀌었다는 이유로 latch를 자동 해제하거나, 오류 허용 횟수·계측 유효 시간을 늘려 대응하지 않는다. 설정 한 줄을 바꾼 사실만으로 웹 복구·브라우저 저장 성공을 판정하지 않는다.
+
+다음 배포·운영 점검에도 아래를 함께 확인한다.
+
+1. 실제 vnStat 버전·UTC 월 경계·월 행/`updated.timestamp`·bytes 단위와 세 수집/저장 간격을 확인한다. guard의 60초 판정 간격·3회 차단까지의 시간과 **조회 가능한 DB 발행 주기**가 맞는지 비교한다.
+2. 승인 후 reload 전후 PID와 같은 월 누적 TX의 비감소를 대조한다. `vnstat --showconfig`만 보지 않고 시간 간격을 둔 실제 JSON의 timestamp 진행·현재 월 행 발행을 관찰한다. 계측 DB를 삭제·초기화하거나 카운터를 동기화해 차단을 우회하지 않는다.
+3. 현재 latch의 원인·시각·해시를 보존하고 `--check-recovery`의 실제 건강 상태·사용량을 확인한 뒤 해당 사건만 명시적으로 복구한다. 새 latch가 생기면 덮어쓰지 않고 웹 중단 상태를 유지한다. SSH·PostgreSQL·기존 방화벽은 유지한다.
+4. 월말→월초 행 발행 지연·연속 오류·후퇴/누락을 모의 자료로 검사하고, **수정 후 첫 수집과 다음 실제 월 경계**에서도 timestamp·월 행·guard 상태를 확인한다. 모의 검사와 실제 관측 결과를 구분하며, 대량 트래픽으로 검증하지 않는다.
+
+**2026-12-01 최종 확인:** 13:43 KST 명시 복구 후 공개 PC 2환경·모바일 모사의 실제 저장 3건과 SQL 각 1행·원본 행 해시 보존을 확인했다. 13:51에는 기존 실제 백업을 다시 실행해 성공·압축/SHA256·서비스 PID/DB/보호 설정 보존을 확인했고, 이후 외부 health와 랭킹도 200이었다. 정책 모의 검사 19개 PASS다. 실물 휴대폰과 다음 실제 월 경계 관측은 이번 결과에 포함하지 않는다. [사건 보고서](../../docs/INCIDENT_2026-12-01_API.md), [베타 관리본](../../docs/BETA_RELEASE.md), [운영 기록](../../docs/CLOUD_DEPLOYMENT.md)에 구체적인 결과를 남겼다.
+
 ## 인증서 갱신과 차단의 관계
 
 Nginx 전체를 중단하면 webroot HTTP-01 경로도 중단된다. 차단된 Nginx를 갱신 hook이 임의로 다시 시작해서는 안 된다. 현재 Certbot이 webroot/standalone 중 무엇을 쓰는지, timer와 갱신 hook이 어떤 서비스를 다루는지 반드시 대조한다. standalone 방식은 포트 80과 방화벽을 유지하면 Nginx 중단 중에도 가능하지만, 기존 갱신 방식을 바꾸기 전에 별도 승인과 dry-run이 필요하다. IP 인증서는 수명이 짧으므로 timer가 active라는 사실만으로 갱신 성공을 판정하지 않는다.

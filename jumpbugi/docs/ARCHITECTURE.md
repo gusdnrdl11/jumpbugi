@@ -78,7 +78,8 @@ jumpbugi/
 │  ├─ BETA_RELEASE.md    학습용 베타의 최신 필수 검증·배포 판정
 │  ├─ WEB_REVIEW.md      웹 이식 상태와 점검 기록
 │  ├─ WEB_STUDY.md       웹 입문·코드 구조·실습 학습 문서
-│  ├─ LEARNING_ROADMAP.md 기술별 선행 지식·실습·완료 기준
+│  ├─ LEARNING_ROADMAP.md 기초·주 15시간 계획·독립 제작 기준
+│  ├─ GAME_AI_STUDY.md    향후 NPC·BC/RL·난이도 조절 실험 설계
 │  ├─ prompts/          실제 요청 색인·재사용 양식
 │  ├─ DIFFICULTY_REPORT.json 자동 회피·연속 플레이 결과
 │  ├─ STUDY_NOTES.md
@@ -116,7 +117,21 @@ jumpbugi/
 
 `__pycache__`는 파이썬이 만드는 캐시입니다. Pygame 소스는 `desktop_prototype/`, 실행 자산·실제 점수·테스트·도구는 `jumpbugi/` 루트 아래의 기존 폴더에 둡니다. 프로젝트를 옮길 때 이 구성을 함께 보관합니다.
 
-이 문서는 **HansungRun Pygame Prototype 1.0**과 `web/` 이식본의 현재 구조를 설명합니다. 480×360 Pygame 기준본은 라즈베리파이 이식과 규칙 참고용으로 유지하며, 웹은 640×360의 독립 JavaScript 게임으로 구현했습니다. 아래 Pygame 구조와 [웹 이식본 구조](#웹-이식본-구조)를 구분해 읽습니다. Python 학습 개념은 [STUDY_NOTES](STUDY_NOTES.md), 웹 학습은 [WEB_STUDY](WEB_STUDY.md), 전체 학습 순서는 [LEARNING_ROADMAP](LEARNING_ROADMAP.md), 기획은 [GAME_IDEA](GAME_IDEA.md), 다음 작업은 [TODO](TODO.md), 완료 기록은 [CHANGELOG](CHANGELOG.md)에 둡니다. 프롬프트 출처와 재사용 양식은 [prompts](prompts/README.md)에서 관리합니다.
+이 문서는 **HansungRun Pygame Prototype 1.0**과 `web/` 이식본의 현재 구조를 설명합니다. 480×360 Pygame 기준본은 Python·게임 규칙 학습과 향후 AI 실험·라즈베리파이 이식의 참고 대상으로 유지하며, 웹은 640×360의 독립 JavaScript 게임으로 구현했습니다. 아래 Pygame 구조와 [웹 이식본 구조](#웹-이식본-구조)를 구분해 읽습니다. Python 학습 개념은 [STUDY_NOTES](STUDY_NOTES.md), 웹 학습은 [WEB_STUDY](WEB_STUDY.md), 전체 학습 순서는 [LEARNING_ROADMAP](LEARNING_ROADMAP.md), 기획은 [GAME_IDEA](GAME_IDEA.md), 다음 작업은 [TODO](TODO.md), 완료 기록은 [CHANGELOG](CHANGELOG.md)에 둡니다. 프롬프트 출처와 재사용 양식은 [prompts](prompts/README.md)에서 관리합니다.
+
+## 게임 AI 목표와 현재 구현의 경계
+
+2026-12-01 소스 대조 기준입니다. 기초 학습자는 [로드맵](LEARNING_ROADMAP.md)의 짧은 Python 연습·작은 게임을 먼저 진행하고 이 구조를 필요한 부분만 찾아봅니다. 아래의 미래 설계를 현재 기능으로 읽지 않습니다.
+
+| 현재 구현 | 향후 학습 과제 |
+| --- | --- |
+| `GameState.jump/reset/update`와 실제 Pygame 마스크·최고점수 파일 | 별도 실험 환경에서 고정 시간·시드 재현·임시 점수 경로를 명시. 현재 Gymnasium 환경은 없음 |
+| `profile_for_slot()`의 시간 슬롯 난이도·정해진 장애물 행동 | 규칙 NPC부터 만들고 이후 BC/RL 정책·플레이어 적응형 난이도를 별도로 실험 |
+| `tools/verify_difficulty.py`의 입력 탐색·규칙에 따른 회피 검사 | 학습된 모델의 성능과 비교할 기준. 기존 검사를 강화학습 훈련으로 부르지 않음 |
+| `runs`의 점수·생존시간 등 판 요약, 브라우저 결과 저장 | 행동 직전 관측·입력·다음 상태를 순서대로 남기는 자신의 실험용 기록. 요약만으로 BC 시연을 복원할 수 없음 |
+| 별개의 Python·JavaScript 게임 엔진 | Python에서 검증한 뒤 관측·시간·좌표 차이를 확인하고 웹 추론 연결을 검토 |
+
+계약·데이터·평가의 상세 계획은 [GAME_AI_STUDY](GAME_AI_STUDY.md)에 둡니다. 이번 정리는 문서 작업이며 운영 DB 구조·보호 정책·게임 모듈·의존성을 변경하지 않습니다.
 
 ## Pygame 역할과 연결
 
@@ -572,4 +587,4 @@ sequenceDiagram
 
 ### 향후 개발
 
-이번 목표인 소규모 학습용 베타의 기술 검증과 사용자 콘솔 확인은 완료했습니다. 자동 백업은 매일 04:00 KST·7일 초과분 정리·최근 유효 2개 보존·gzip:6 압축·SHA256·전체 해독·생성 전후 1GB 여유 검사를 운영에 적용했습니다. 20:03 KST 첫 실행과 독립 복원, 20:05 재부팅 뒤 timer enabled·active·다음 실행과 DB·기존 보호 보존도 확인했습니다. 다음 정시 실행인 11월 30일 04:00 KST는 아직 관측하지 않았습니다. [백업 절차](../server/ops/README.md#postgresql-백업과-복구-검사)와 [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md)의 증거를 따르며 서버 밖 비공개 사본·정기 독립 복구 확인은 계속 관리해야 합니다. 계정 시스템·완전한 위변조 검증·이중화·분석 서비스는 이번 범위에서 제외합니다. [TODO](TODO.md)와 [학습 로드맵](LEARNING_ROADMAP.md)의 향후 실습을 베타 필수 작업으로 확대하지 않습니다.
+이번 목표인 소규모 학습용 베타의 기술 검증과 사용자 콘솔 확인은 완료했습니다. 자동 백업은 매일 04:00 KST·7일 초과분 정리·최근 유효 2개 보존·gzip:6 압축·SHA256·전체 해독·생성 전후 1GB 여유 검사를 운영에 적용했습니다. 2026-11-29 첫 실행·독립 복원·재부팅 유지에 이어 12월 1일 조사에서 11/30·12/01 정시 성공과 실제 재실행 후 서비스·DB 보존도 확인했습니다. 월초의 웹 차단은 vnStat DB 발행 주기 문제였고 저장 주기만 1분으로 수정했으며 보호 기준은 유지했습니다. [사건 보고서](INCIDENT_2026-12-01_API.md), [백업 절차](../server/ops/README.md#postgresql-백업과-복구-검사), [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md)를 따르며 서버 밖 비공개 사본·정기 독립 복구 확인은 계속 관리해야 합니다. 계정 시스템·완전한 위변조 검증·이중화·분석 서비스는 이번 범위에서 제외합니다. [TODO](TODO.md)와 [학습 로드맵](LEARNING_ROADMAP.md)의 향후 실습을 베타 필수 작업으로 확대하지 않습니다.

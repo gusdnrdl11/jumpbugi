@@ -1,8 +1,10 @@
 # 점프부기
 
-점프부기는 장애물을 뛰어넘거나 아래로 달려 통과하는 러너입니다. Python/Pygame **HansungRun Pygame Prototype 1.0**과 HTML/CSS/JavaScript **점프부기 Web 0.1.0**을 함께 보관합니다. 두 버전의 실행과 점수 저장은 독립적입니다. Pygame 기준본은 라즈베리파이 이식과 게임 규칙 참고용으로 유지합니다.
+점프부기는 장애물을 뛰어넘거나 아래로 달려 통과하는 러너입니다. Python/Pygame **HansungRun Pygame Prototype 1.0**과 HTML/CSS/JavaScript **점프부기 Web 0.1.0**을 함께 보관합니다. 두 버전의 실행과 점수 저장은 독립적입니다. Pygame 기준본은 Python·게임 규칙 학습과 향후 게임 AI 실험의 참고 대상으로 유지하며 라즈베리파이 이식에도 참고합니다. 모방학습·강화학습·학습형 NPC는 아직 구현하지 않았습니다.
 
 **2026-11-29 현재: 소규모 학습용 베타 GO.** 기술 검증 9개와 사용자 OCI 콘솔 확인 2개를 완료했습니다. [공식 웹 게임](https://gusdnrdl11.github.io/jumpbugi/)에는 랭킹 로딩 개선본 `6215829`를 반영했고, 최초 응답 전 로컬 순위를 노출하지 않습니다. 최신 판정·저장 증거·운영 한계는 [BETA_RELEASE](docs/BETA_RELEASE.md)에 모았습니다.
+
+**2026-12-01 운영 복구:** 월초 트래픽 계측의 DB 발행 지연을 수정해 공개 API를 복구했습니다. 기존 보호·기록을 보존하고 PC·모바일 모사의 실제 저장과 실제 백업 재실행 후 정상 동작을 확인했습니다. [사건 보고서](docs/INCIDENT_2026-12-01_API.md)를 참고하세요.
 
 Git 저장소 루트는 이 폴더의 상위입니다. 상위에는 `.github/`, `study/`, 저장소 README가 있고, 현재 `jumpbugi/`에는 게임과 문서를 둡니다. 저장소는 [개인 jumpbugi](https://github.com/gusdnrdl11/jumpbugi)와 [튜터링 jumpbugi](https://github.com/hansung-tutoring/jumpbugi)이며 기존 문서 기준 기본 브랜치는 `main`입니다.
 
@@ -57,7 +59,8 @@ jumpbugi/
 │   ├── STUDY_NOTES.md      Python/Pygame 학습
 │   ├── WEB_REVIEW.md       웹 코드 검토·점검 결과·개선 후보
 │   ├── WEB_STUDY.md        웹 기술·코드 분석·실습
-│   ├── LEARNING_ROADMAP.md 기술별 학습 순서·실습·완료 기준
+│   ├── LEARNING_ROADMAP.md 기초 학습자·주 15시간 겨울방학 계획
+│   ├── GAME_AI_STUDY.md    기초 이후 NPC·모방/RL·난이도 조절 설계
 │   ├── DIFFICULTY_REPORT.json 기존 자동 회피·연속 플레이 보고
 │   ├── prompts/           실제 요청 색인·프롬프트 작성 양식
 │   └── archive/           과거 설계·검증·배경 생성 프롬프트
@@ -71,6 +74,10 @@ jumpbugi/
 
 ## 문서와 학습 순서
 
+**2026-12-01 학습 방향:** AI소프트웨어학과라도 Python 문법·클래스·수학을 이미 안다고 가정하지 않습니다. 주 15시간 이상을 기준으로 **Python 기초 → 사각형으로 작은 게임 완성 → 규칙 NPC·자신의 행동 기록 → 모방학습·강화학습** 순서로 공부합니다. 겨울방학 10주는 시작 계획이며, 모델 완성보다 직접 설명·수정할 수 있는 작은 작품을 우선합니다. 서버 기술 전체를 먼저 공부할 필요는 없습니다.
+
+먼저 [학습 로드맵의 첫 주](docs/LEARNING_ROADMAP.md#4-첫-주에-바로-할-일)를 보고, [Pygame 학습 노트](docs/STUDY_NOTES.md)의 필요한 장만 읽으세요. [웹 학습 문서](docs/WEB_STUDY.md)는 같은 동작의 비교 자료로, [게임 AI 학습 설계](docs/GAME_AI_STUDY.md)는 규칙 봇과 기록을 직접 다룬 뒤의 참고서로 사용합니다.
+
 | 문서 | 관리 목적 |
 | --- | --- |
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | 디렉터리·주요 함수·호출 관계·데이터 흐름·현재/향후 경계 |
@@ -83,7 +90,8 @@ jumpbugi/
 | [STUDY_NOTES](docs/STUDY_NOTES.md) | Python/Pygame 개념·현재 코드 분석·연습과 해설 |
 | [WEB_REVIEW](docs/WEB_REVIEW.md) | 웹 구현 검토·검사 범위와 한계·개선 사항 |
 | [WEB_STUDY](docs/WEB_STUDY.md) | HTML/CSS/JavaScript 학습과 코드 읽기·작은 실습 |
-| [LEARNING_ROADMAP](docs/LEARNING_ROADMAP.md) | 13개 기술의 선행 지식·학습 순서·독립 실습·완료 기준 |
+| [LEARNING_ROADMAP](docs/LEARNING_ROADMAP.md) | 기초부터 주 15시간·10주 계획, 코드 리뷰 순서·독립 제작 완료 기준 |
+| [GAME_AI_STUDY](docs/GAME_AI_STUDY.md) | 향후 규칙 NPC→행동 기록→BC/RL→난이도 조절의 계약·평가·공식 자료 |
 | [프롬프트 관리](docs/prompts/README.md) | 실제 원문·재사용 양식·기존 설계 자료의 출처와 상태 |
 | [웹 README](web/README.md) | 웹 실행·모바일 접속·입력·로컬 기록 안내 |
 
