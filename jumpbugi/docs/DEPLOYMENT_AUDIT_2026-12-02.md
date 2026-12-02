@@ -34,7 +34,10 @@
 | 직접 PostgreSQL 조회 | 세 결과의 전체 전송 필드가 각 1행과 일치. 자격·판 시작 각 1행, 현재 이름과 당시 이름 구분, 최고 결과 일치 PASS |
 | 운영 백엔드 버전 | `/opt/jumpbugi-beta/20261128T202406Z_954c603602eb483c8c2890e0e842c9b0`의 main/schema가 현재 소스와 일치 |
 | 최근 정시 백업 | **12/02 04:00 KST** 마지막 실행 success/exit 0. 관리 dump/manifest SHA256 일치, 0600·디렉터리 0700. 백업 timer enabled/active, 다음 **12/03 04:00 KST** |
-| 배포 후 검증 | 공식 Actions 성공·commit manifest·파일 일치와 운영 보존 검사를 배포 완료 후 기록한다. 아직 이 문장만으로 완료를 뜻하지 않는다. |
+| 공식 새 배포 | 커밋 `97fd862812387ac582fed0bae654aff348e8dbe1`, [Actions #16](https://github.com/gusdnrdl11/jumpbugi/actions/runs/46892684029)의 verify/deploy 모두 success |
+| 배포 후 공개 파일 | **22:37 KST** 웹·음원·release 13파일 일치 + `deployment.json`의 공식 저장소·commit·릴리스·기록/API 버전 일치 PASS |
+| 운영 보존 비교 | 네 테이블 **34/173/32/174행**의 기존 행 지문 전부 보존. 정책 **26경로(실제 25파일·미설치 1경로)** 상태·해시 동일, Nginx/API/PG/SSH/vnStat PID 동일, latch 없음, 최신 백업 쌍·SHA256·timer 유지. 비교 **19항목 PASS** |
+| 튜터링 최종 상태 | Pages 404·워크플로 `disabled_manually` 유지. 새 배포 실행 없음, main은 기존 `a2bc4e4` 유지. 공식 변경을 튜터링에 push하지 않음 |
 
 라이브 검사로 시험 사용자·결과가 각각 **3건** 추가되어 **사용자 34·플레이 173건**이 됐다. 기존 행 삭제·초기화·덮어쓰기·스키마 변경은 하지 않았다. 세 시험 기록은 검증 근거로 유지한다. 전체 행 해시 보존 비교의 기준점은 라이브 3판 **후**, 공식 배포 **전 22:23 KST**이며 그 이전 행 전체의 해시를 새로 검증했다고 확대하지 않는다.
 
@@ -54,4 +57,6 @@ python -B tools/verify_pages_release.py --expected-commit <공식-배포-commit>
 
 SSH 검사는 기존 에이전트·known_hosts 검증을 사용하고 `audit_service_release.py`를 기존 서버 venv로 stdin 실행한다. DB 환경 값·비밀번호·토큰·원시 행·UUID·개인 닉네임은 공개 보고서와 Git에 넣지 않는다.
 
-비공개 증거는 Git 제외 `output/deployment-audit-api-20261202.json`, `output/github-deployment-audit.json`, `output/service-release-before.json`, `output/deployment-qa-sql-20261202.json`, `output/pages-release-verification.json`, `web/.qa/cloud-backend/1796217560753-62960/report.json`에 보관한다. 모바일은 브라우저 모사이며 실물 휴대폰·Safari·사람의 청취를 새로 확인한 결과는 아니다.
+비공개 증거는 Git 제외 `output/deployment-audit-api-20261202.json`, `output/github-deployment-audit.json`, `output/service-release-before.json`, `output/service-release-after.json`, `output/service-release-comparison.json`, `output/deployment-qa-sql-20261202.json`, `output/pages-release-verification.json`, `web/.qa/cloud-backend/1796217560753-62960/report.json`에 보관한다. 모바일은 브라우저 모사이며 실물 휴대폰·Safari·사람의 청취를 새로 확인한 결과는 아니다.
+
+배포 후 보고서만 갱신하는 후속 커밋은 문서 경로만 바꾸므로 웹을 다시 배포하지 않는다. 실제 서비스 commit은 공개 `deployment.json`으로 확인한다.
