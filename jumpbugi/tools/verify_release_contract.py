@@ -51,7 +51,7 @@ def verify(root):
     marker = release.get('release')
     require(isinstance(marker, str) and bool(re.fullmatch(r'[a-zA-Z0-9._-]+', marker)), 'Invalid web release marker.')
     require(f'name="jumpbugi-release" content="{marker}"' in index, 'HTML release marker differs from metadata.')
-    for source, name in ((index, 'style.css'), (index, 'src/app.js'), (app, 'api.js'), (app, 'audio.js')):
+    for source, name in ((index, 'style.css'), (index, 'src/app.js'), (app, 'storage.js'), (app, 'api.js'), (app, 'audio.js')):
         require(f'{name}?v={marker}' in source, f'{name} cache version differs from the web release.')
     return release, errors
 

@@ -230,7 +230,7 @@ async function connect(browser, result, server) {
     await send('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] });
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
       if (location.origin !== ${JSON.stringify(pages.origin)}) return;
-      window.__OFFLINE_QA_ONLINE__ = true;
+      window.__OFFLINE_QA_ONLINE__ = ${!server.offline};
       Object.defineProperty(navigator, 'onLine', { configurable:true, get:() => window.__OFFLINE_QA_ONLINE__ });
       if (!localStorage.getItem(${JSON.stringify(identityKey)}))
         localStorage.setItem(${JSON.stringify(identityKey)}, ${JSON.stringify(JSON.stringify(identity))});
@@ -363,7 +363,11 @@ try {
       await client.evaluate(`document.querySelector('#nickname-edit-button').click();
         document.querySelector('#nickname-input').value=${JSON.stringify(currentNickname)};
         document.querySelector('#nickname-form').requestSubmit();`);
-      assert.equal(await client.evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(identityKey)})).nickname`), currentNickname);
+      const replacement = await client.evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(identityKey)}))`);
+      assert.equal(replacement.nickname, currentNickname);
+      assert.notEqual(replacement.player_id, identity.player_id);
+      const browserId = await client.evaluate(`JSON.parse(localStorage.getItem('jumpbugi.web.v1.browser-id'))`);
+      assert.equal(await client.evaluate(`document.querySelector('#ranking-best').textContent`), '기록 없음');
       assert.deepEqual(await client.evaluate(queue), [second]);
       await client.close(); client = null;
       server.offline = false;
@@ -371,20 +375,23 @@ try {
       client = await connect(browser, result, server);
       await client.send('Page.navigate', { url: pages.href });
       await client.until(`window.__JUMPBUGI__?.phase==='ready' && ${healthy}`, 30000);
-      assert.equal(server.players.get(identity.player_id).nickname, currentNickname);
+      assert.equal(server.players.get(identity.player_id).nickname, identity.nickname);
+      assert.equal(server.players.get(replacement.player_id).nickname, currentNickname);
+      assert.equal(await client.evaluate(`JSON.parse(localStorage.getItem('jumpbugi.web.v1.browser-id'))`), browserId);
       assert.deepEqual(server.runs.get(second.run_id), second);
       assert.equal(server.insertions.get(second.run_id), 1);
       assert.equal(second.nickname, identity.nickname, 'Queued result keeps the historical name');
       assert.equal(await client.evaluate(`${localRuns}.length`), 2);
       assert.equal(await client.evaluate(`${queue}.length`), 0);
       const reconnectEvents = server.events.slice(restartEvents);
-      const registered = reconnectEvents.findIndex(event => event.path === '/api/players' && event.nickname === currentNickname);
+      const registered = reconnectEvents.findIndex(event => event.path === '/api/players' && event.nickname === identity.nickname);
       const submitted = reconnectEvents.findIndex(event => event.path === '/api/runs');
       const refreshed = reconnectEvents.findIndex(event => event.path === '/api/leaderboard');
       assert.ok(registered >= 0 && submitted > registered && refreshed > submitted, 'Registration acknowledgement precedes pending results and board refresh');
-      assert.ok((await client.evaluate(`document.querySelector('#ranking-list').textContent`)).includes(currentNickname));
+      assert.ok((await client.evaluate(`document.querySelector('#ranking-list').textContent`)).includes(identity.nickname));
+      assert.equal(await client.evaluate(`document.querySelector('#ranking-best').textContent`), '기록 없음');
       assert.equal(await client.evaluate(statusText), '');
-      result.checks.push('Normal browser exit/reopen preserves pending payload, identity and bearer; nickname ACK precedes upload and refreshed ranking');
+      result.checks.push('Offline nickname switch and full restart preserve A pending ownership/name/bearer, stable browser ID and a fresh B with no inherited best');
 
       result.stage = 'temporary server failure with automatic retry';
       await playStart(client, browser, server);
@@ -458,10 +465,49 @@ try {
       assert.equal(await client.evaluate(`document.documentElement.scrollWidth<=innerWidth`), true);
       await client.screenshot('recovered-with-preserved-history');
       result.checks.push('A subsequent valid result still saves and refreshes ranking while rejected historical data remains intact');
+
+      result.stage = 'new offline user and unverified result persist across full browser restart';
+      const previousBoard = bestBoard(server);
+      await client.setOnline(false);
+      await client.evaluate(`document.querySelector('#nickname-edit-button').click();
+        document.querySelector('#nickname-input').value='오프부기';
+        document.querySelector('#nickname-form').requestSubmit();`);
+      const offlineUser = await client.evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(identityKey)}))`);
+      assert.notEqual(offlineUser.player_id, replacement.player_id);
+      assert.notEqual(offlineUser.player_id, identity.player_id);
+      assert.equal(await client.evaluate(`document.querySelector('#ranking-best').textContent`), '기록 없음');
+      await playStart(client, browser, server, false);
+      const seventh = await finishRun(client, 6); remember(seventh);
+      assert.equal(seventh.player_id, offlineUser.player_id);
+      assert.equal(seventh.nickname, '오프부기');
+      assert.deepEqual(await client.evaluate(queue), [fifth, seventh]);
+      await client.close(); client = null;
+      client = await connect(browser, result, server);
+      await client.send('Page.navigate', { url: pages.href });
+      await client.until(`window.__JUMPBUGI__?.phase==='ready' && ${state}.offline`, 30000);
+      assert.deepEqual(await client.evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(identityKey)}))`), offlineUser);
+      assert.equal(await client.evaluate(`JSON.parse(localStorage.getItem('jumpbugi.web.v1.browser-id'))`), browserId);
+      assert.deepEqual(await client.evaluate(queue), [fifth, seventh]);
+      const reconnect = server.events.length;
+      await client.setOnline(true);
+      await client.until(`${healthy} && ${state}.rejectedCount===2`);
+      const events = server.events.slice(reconnect);
+      assert.ok(events.findIndex(event => event.path === '/api/players' && event.nickname === '오프부기')
+        < events.findIndex(event => event.path === '/api/runs'), 'New registration precedes the offline result submission');
+      assert.equal(server.runs.has(seventh.run_id), false);
+      assert.equal(server.starts.has(seventh.run_id), false);
+      assert.equal(server.runAttempts.get(seventh.run_id), 1);
+      assert.deepEqual(await client.evaluate(queue), [fifth, seventh]);
+      assert.deepEqual(bestBoard(server), previousBoard, 'A/B rankings are unchanged by the new offline user');
+      assert.equal(server.players.get(identity.player_id).nickname, identity.nickname);
+      assert.equal(server.players.get(replacement.player_id).nickname, currentNickname);
+      assert.equal(await client.evaluate(`document.documentElement.scrollWidth<=innerWidth`), true);
+      await client.screenshot('separate-offline-user');
+      result.checks.push('A fully offline new UUID and its result survive browser exit/reopen; registration precedes submission, missing-start stays local and previous users rankings remain unchanged');
       assert.deepEqual(result.errors, []);
       result.mock_saved_rows = server.runs.size;
-      result.mock_permanent_records = 1;
-      result.profile_restarts = 1;
+      result.mock_permanent_records = 2;
+      result.profile_restarts = 2;
       result.stage = 'passed';
     } catch (error) {
       result.failure = error.message;

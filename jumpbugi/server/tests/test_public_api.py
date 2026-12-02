@@ -226,6 +226,41 @@ class PublicApiIntegrationTests(unittest.TestCase):
                 self.assertEqual(self.post(dict(body, **changes)).status_code, 422)
         self.assertEqual(self.client.get("/api/runs", params={"player_id": self.player_id}, headers=self.headers).json(), {"items": []})
 
+    def test_new_ranking_uuid_keeps_prior_player_history_and_best_independent(self):
+        original = self.payload(score=10)
+        self.assertEqual(self.start(original).status_code, 201)
+        self.assertEqual(self.post(original).status_code, 201)
+        with psycopg.connect(self.database_url) as connection:
+            old_player = connection.execute("SELECT * FROM players WHERE player_id = %s", (self.player_id,)).fetchone()
+            old_run = connection.execute("SELECT * FROM runs WHERE run_id = %s", (original["run_id"],)).fetchone()
+            old_credential = connection.execute("SELECT * FROM player_credentials WHERE player_id = %s", (self.player_id,)).fetchone()
+
+        new_id = str(uuid4())
+        new_headers = {"Authorization": "Bearer " + OTHER_TOKEN, "Origin": ORIGIN}
+        self.assertEqual(self.register(new_id, "Next Bugi", new_headers).status_code, 201)
+        self.assertEqual(self.client.get("/api/runs", params={"player_id": new_id}, headers=new_headers).json(), {"items": []})
+        next_run = self.payload(player_id=new_id, nickname="Next Bugi")
+        self.assertEqual(self.post(next_run, new_headers).status_code, 422, "Offline start validation remains enforced")
+        self.assertEqual(self.start(next_run, new_headers).status_code, 201)
+        self.assertEqual(self.post(next_run, new_headers).status_code, 201)
+        self.assertEqual(self.post(next_run, new_headers).status_code, 200)
+        self.assertEqual(self.client.get("/api/runs", params={"player_id": self.player_id}, headers=new_headers).status_code, 401)
+
+        # Identical nicknames are labels, never a database identity key.
+        same_name_id = str(uuid4())
+        self.assertEqual(self.register(same_name_id, "Public Bugi", new_headers).status_code, 201)
+        board = self.client.get("/api/leaderboard?limit=100").json()["items"]
+        self.assertEqual(next(row["score"] for row in board if row["player_id"] == self.player_id), 10)
+        self.assertEqual(next(row["score"] for row in board if row["player_id"] == new_id), 0)
+        self.assertEqual(next(row["nickname"] for row in board if row["player_id"] == self.player_id), "Public Bugi")
+        with psycopg.connect(self.database_url) as connection:
+            self.assertEqual(connection.execute("SELECT * FROM players WHERE player_id = %s", (self.player_id,)).fetchone(), old_player)
+            self.assertEqual(connection.execute("SELECT * FROM runs WHERE run_id = %s", (original["run_id"],)).fetchone(), old_run)
+            self.assertEqual(connection.execute("SELECT * FROM player_credentials WHERE player_id = %s", (self.player_id,)).fetchone(), old_credential)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM runs WHERE player_id = %s", (new_id,)).fetchone()[0], 1)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM players WHERE nickname = %s AND player_id IN (%s, %s)",
+                                               ("Public Bugi", self.player_id, same_name_id)).fetchone()[0], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

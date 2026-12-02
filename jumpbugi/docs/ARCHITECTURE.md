@@ -1,5 +1,7 @@
 # 점프부기 현재 구조
 
+**2026-12-02 검토 대기 소스:** 브라우저 ID는 유지하고 닉네임 변경 시 새 랭킹 UUID를 생성합니다. 이전 UUID·기록·자격을 보존하며 `BrowserServerSync`가 기존 `LocalServerSync`를 사용자별로 재사용합니다. 공개 배포는 아직 이전 오디오판이며 새 소스의 검사·미반영 상태는 [사용자 식별 개선](IDENTITY_CHANGE_2026-12-02.md)을 따릅니다.
+
 ## 전체 시스템과 문서 범위
 
 확인 기준은 `desktop_prototype/`·`web/`·`server/`의 실제 소스와 테스트입니다. 두 게임은 실행·저장이 독립적입니다. 현재 Git 루트는 이 프로젝트 폴더의 상위이며 `.github/`·`study/`·저장소 README가 그곳에 있습니다. 아래 폴더 지도는 게임 프로젝트 `jumpbugi/` 기준입니다.
@@ -23,7 +25,7 @@ flowchart LR
         App --> Bundle["web/assets/ manifest + PNG"]
         App --> Audio["audio.js GameAudio"]
         Audio --> MP3["web/assets/audio/ MP3"]
-        App -. 선택된 서버 모드 .-> Sync["api.js LocalServerSync"]
+        App -. 선택된 서버 모드 .-> Sync["BrowserServerSync → UUID별 LocalServerSync"]
     end
     subgraph CloudBackend[Oracle 공개 API: 2026-11-29 적용]
         Sync -. 개인 Pages에서 HTTPS .-> Proxy["Nginx: 140.83.82.104"]
@@ -423,8 +425,8 @@ python -B tools/verify_difficulty.py --output docs/DIFFICULTY_REPORT.json
 | `web/style.css` | 화면 배치·아이콘·색상, PC 두 열과 좁은 화면 한 열 전환 |
 | `web/src/app.js` | 이미지 선로딩, 상태 전환, 프레임 루프, Canvas 렌더링, 키보드·터치 입력, UI·결과 저장 연결 |
 | `web/src/engine.js` | `RULES`, `GameEngine`, 물리·해금·패턴·포즈·충돌·통과 점수·계절·난이도 |
-| `web/src/storage.js` | `PlayerStore`, 브라우저 ID·닉네임 설정, 로컬 결과·예시 기록·상위 5개 |
-| `web/src/api.js` | loopback 선택·개인 Pages 공개 모드 판별, `LocalServerSync` 자격·시작 요청·대기열·재시도·공동 기록 조회 |
+| `web/src/storage.js` | `PlayerStore`, 브라우저 ID·랭킹 UUID·사용자 목록·닉네임 전환·사용자별 결과 |
+| `web/src/api.js` | 출처 판별·`BrowserServerSync` 사용자 선택과 기존 `LocalServerSync`의 UUID별 자격·시작·대기열·재시도·공동 기록 조회 |
 | `web/src/audio.js` | `GameAudio`, 인트로 음악 반복·입력 후 재생 허용·효과음·음소거 설정. 게임 규칙·점수·기록 전송과 분리 |
 | `web/assets/manifest.json` | 자산 경로·크기·포즈별 이진 마스크. PNG와 함께 사용 |
 | `web/serve.py`, `start_web.bat` | 웹 폴더만 제공하는 로컬 HTTP 서버와 Windows 실행 래퍼 |
@@ -453,9 +455,9 @@ python -B tools/verify_difficulty.py --output docs/DIFFICULTY_REPORT.json
 
 너비 1001px 이상에서는 게임·기록이 약 3:1의 두 열이며 카드 높이를 맞추고 기록 목록 내부에서 스크롤합니다. 1000px 이하와 터치 가로 화면은 한 열입니다. 게임 아래 SCORE·TIME 줄과 기록판 컨테이너는 상태 변경 중에도 같은 자리를 유지하며, 기록 항목만 갱신합니다. 모바일도 동일한 `GameEngine`을 사용합니다.
 
-결과는 게임오버 때 `recorded` 가드로 한 번만 저장합니다. `PlayerStore`는 `jumpbugi.web.v1.identity`와 `jumpbugi.web.v1.results`를 `localStorage`에 저장합니다. 정적 모드에서는 결과가 없을 때 예시를 명시하고, 이후 실제 결과 최대 50개와 상위 5개를 표시하며 오래된 최고 결과도 보존합니다. 저장소가 차단되면 이번 접속의 메모리 상태를 사용합니다. Pygame 점수 파일과는 독립적입니다. loopback `?server=1`과 허용한 개인 Pages 모드는 로컬 저장 후 API 전송을 추가합니다. Oracle 공개 API는 적용했으며 최종 Pages 파일 반영 결과는 [BETA_RELEASE](BETA_RELEASE.md)에서 관리합니다.
+결과는 게임오버 때 `recorded` 가드로 한 번만 저장합니다. `PlayerStore`는 기존 `jumpbugi.web.v1.identity`·`results`를 유지하고 `browser-id`·`profiles`를 추가합니다. 기존 identity의 UUID·이름·기록을 사용자 목록에 보존합니다. 정적 모드는 현재 UUID의 결과·최고 기록 최대 50개와 상위 5개를 표시합니다. 다른 UUID의 결과를 새 사용자의 보관 상한 때문에 제거하지 않습니다. 저장소 차단 시 접속 메모리를 사용하며 Pygame 점수 파일과 독립적입니다. 서버 모드는 로컬 저장 후 API 전송을 추가합니다.
 
-`PlayerStore.setNickname()`은 현재 identity의 이름만 검증·저장합니다. 원문의 `Cc/Cf/Cs/Zl/Zp` 문자를 먼저 거부하고 앞뒤 공백을 정리한 뒤 Unicode 코드 포인트 2~12자로 제한합니다. 표시 가능한 공백·기호·이모지는 허용하며 UUID·과거 결과 배열·브라우저 최고값을 바꾸지 않습니다. 플레이어 영역에 작은 설정 조작을 두고 기존 기록판 컨테이너를 유지합니다. 개인 최고값 표시는 브라우저 로컬 기록과 서버 공동 집계를 구분하며, 저장소 차단 때만 이번 접속의 보관 한계를 안내합니다.
+`PlayerStore.setNickname()`은 기존 문자·길이 검증을 유지합니다. 다른 이름이면 새 identity 객체와 UUID를 만들고 개인 최고값을 0부터 집계합니다. 이전 객체·UUID·이름·결과는 수정하지 않습니다. 현재 이름 재저장은 전환하지 않으며 과거 이름을 재사용해도 새 UUID입니다. 브라우저 ID는 별도로 유지하고 서버에 전송하지 않습니다. 기존 편집 UI·입력 제한을 유지하며 개인 최고 표시는 **현재 사용자 최고**로 구분합니다.
 
 정적 기록판은 사용자별 한 행이 아니라 플레이 결과 상위 5행입니다. `renderLeaderboard()`는 서버 모드가 꺼진 정적 모드에서 현재 identity와 같은 `player_id`의 행에 현재 닉네임을 표시합니다. 여러 판의 시간·점수가 달라도 같은 이름으로 바뀌어 보이는 이유이며, 원본 결과의 당시 닉네임을 덮어쓰지는 않습니다. 서버 공동 기록은 사용자별 최고 한 행과 현재 `players.nickname`을 표시하므로 정적 모드와 행의 단위가 다릅니다. 2026-11-28의 정적 사용자별 집계 대안은 검토 후 원복했으며 현재 구조에 포함하지 않습니다.
 
@@ -524,9 +526,9 @@ sequenceDiagram
 
 ## GitHub Pages 배포 경계
 
-[상위 배포 워크플로](../../.github/workflows/deploy.yml)는 `main` push 또는 수동 실행에서 기존 `./jumpbugi/web`을 업로드합니다. [개인 Pages](https://gusdnrdl11.github.io/jumpbugi/)는 2026-11-28에 200을 확인했고 튜터링 Pages는 404였습니다. 이는 당시 기존 파일의 확인 기록입니다. 2026-11-29 Oracle 공개 API 적용과 최종 Pages 파일 반영의 최신 결과는 [BETA_RELEASE](BETA_RELEASE.md)를 따릅니다.
+[상위 배포 워크플로](../../.github/workflows/deploy.yml)는 공식 `gusdnrdl11/jumpbugi/main`의 웹·API 호환 검사 관련 변경 또는 수동 실행에서 기존 `./jumpbugi/web`을 업로드합니다. 튜터링 Pages와 배포 워크플로는 꺼져 있고 저장소 조건도 적용합니다. 공개 배포와 소스 동기화는 구분하며 [12월 2일 배포 점검](DEPLOYMENT_AUDIT_2026-12-02.md)을 따릅니다.
 
-최종 공개 태그는 **`20261201-offline-2`**, 기능 커밋은 `d04b049`입니다. 양쪽 main·Pages 반영, Node 84개(오프라인 27개 포함)·후속 격리 브라우저 21묶음, 공개 런타임 7파일 일치·실제 랭킹 GET 200을 확인했습니다. 앞선 v1 `cc85d53`의 공개 브라우저 48검사와 11월 29일 `6215829`의 실물 휴대폰 확인은 당시 범위로 구분합니다. HTML의 CSS·app 버전 URL과 app의 API 모듈 버전 URL은 함께 갱신합니다. [최종 기록](OFFLINE_SYNC.md)에서 모의 검사·공개 조회·실제 플레이 저장의 근거를 구분합니다.
+공개 확인본은 **`20261201-audio-1`**이며 배포 commit은 `97fd862`입니다. 웹·음원·release 13파일과 commit manifest가 일치했습니다. 현재 후보 **`20261202-identity-1`**은 공개 미반영입니다. HTML의 CSS·app과 app의 storage/API/audio 모듈 캐시 태그를 함께 갱신합니다. 이전 오프라인 전송 검증은 [당시 기록](OFFLINE_SYNC.md)으로 보존합니다.
 
 `docs/`·`server/`·Pygame 소스는 업로드 경로 밖입니다. 소스 문서의 상대 링크가 저장소에서 유효해도 Pages에 대상이 함께 배포된다는 뜻은 아닙니다. `serverConfiguration()`은 loopback `?server=1` 또는 정확한 개인 Pages 출처·`/jumpbugi/` 경로를 판별합니다. 후자는 별도 Oracle HTTPS API를 호출하며 Pages가 Python·DB를 실행하는 구조가 아닙니다. CORS의 Origin은 경로를 포함하지 않는 `https://gusdnrdl11.github.io` 하나입니다. 배포 경로·워크플로·웹 자산은 유지합니다.
 
@@ -583,15 +585,15 @@ sequenceDiagram
 
 `schema.sql`의 `players`는 UUID·닉네임·등록 시각, `runs`는 기존 결과와 수신 시각을 보관합니다. 공개 모드의 `player_credentials`는 Bearer 해시, `run_starts`는 소유자와 서버 시작 시각을 추가 보관하며 기존 행을 변환·삭제하지 않습니다. run_id 기본키·player_id 외래키·값 제약과 사용자별 최고 기록 정렬은 유지합니다. 브라우저의 `played_at`과 DB의 `received_at`은 서로 다른 시각입니다.
 
-`PlayerInput.nickname`은 현재 이름 변경의 2~12자, `RunInput.nickname`은 과거·대기 결과의 기존 1~40자 입력입니다. 이름 변경은 `players.nickname`만 갱신하고 UUID·등록 시각·과거 `runs`를 유지합니다. `leaderboard()`는 현재 이름, `list_runs()`는 당시 이름을 반환합니다. 이름이 같아도 UUID가 다르면 별도 사용자입니다. 공개 모드는 기존 경로·행을 유지하며 시작 경로와 보조 테이블을 추가합니다.
+`PlayerInput.nickname`은 등록 이름 2~12자, `RunInput.nickname`은 과거·대기 결과의 기존 1~40자 입력입니다. 서버의 기존 UUID 등록/이름 갱신 기능은 그대로지만 웹의 닉네임 변경은 새 UUID 등록을 사용합니다. `leaderboard()`는 각 UUID의 등록 이름, `list_runs()`는 당시 이름을 반환합니다. 같은 이름의 다른 UUID는 별도 사용자입니다. 스키마·소유권·점수/시작 검증과 API 경로는 바꾸지 않습니다.
 
-화면에서는 `canEditNickname()`이 시작 대기(`ready`)·게임오버(`gameover`)에서만 편집을 허용합니다. `refreshUI()`가 변경 버튼·입력란·저장·취소의 `disabled`를 동기화하며, 로딩·인트로·시작 전환·플레이·일시정지 중에는 편집기를 닫고 비활성화합니다. `editNickname()`은 기존 이름으로 입력란을 열어 포커스·전체 선택을 제공하고, `saveNickname()`은 `PlayerStore.setNickname()`으로 같은 identity를 바꾼 뒤 서버 모드에서 `syncIdentity()`를 호출합니다. 취소는 저장·서버 요청을 만들지 않습니다.
+화면에서는 `canEditNickname()`이 시작 대기(`ready`)·게임오버(`gameover`)에서만 편집을 허용합니다. 기존 disabled·포커스·전체 선택·게임 키 차단은 유지합니다. `saveNickname()`은 새 identity를 만든 뒤 `BrowserServerSync.syncIdentity(newIdentity)`를 호출합니다. 이전 클라이언트는 원래 identity·자격으로 대기 기록을 처리하며 새 클라이언트는 새 UUID를 등록합니다. 취소는 저장·서버 요청을 만들지 않습니다.
 
 편집 폼의 `keydown`은 게임 입력으로 전파하지 않고, 폼이 열려 있으면 폼 밖으로 포커스가 이동해도 전역 게임 키 처리를 건너뜁니다. 한글 조합 중 Enter는 제출하지 않으며 일반 Enter는 저장, Esc는 취소합니다. 시작·재시작 버튼을 직접 누르면 해당 상태로 전환하면서 편집기를 닫습니다. 닉네임 변경을 위해 진행 중인 게임을 자동 정지시키는 동작은 없습니다.
 
 ### 전송 실패·기록·신뢰 경계
 
-`serverConfiguration()`은 로컬과 허용한 개인 Pages를 구분합니다. `LocalServerSync`는 시작 시 등록·공동 기록을 조회하고 기존 미전송 항목만 재시도하며 과거 로컬 플레이 전체를 새로 수집하지 않습니다. 게임오버는 로컬 저장 후 같은 결과를 로컬 `jumpbugi.web.v1.pending` 또는 공개 모드 `jumpbugi.web.v1.cloud-pending`에 보관·전송합니다. 새 활성 대기 상한은 50개이며 거부돼 보존 중인 기록은 따로 계산합니다. 과거 원본을 임의 삭제하거나 상한으로 잘라 쓰지 않습니다. 공개 모드의 시작 응답이 실패해도 플레이를 지연시키지 않고 같은 결과를 보관하며, 재시도 때 시작 시각을 새로 만들지 않습니다.
+`BrowserServerSync`는 현재 UUID와 저장된 사용자 목록 중 대기 기록이 있는 UUID의 기존 `LocalServerSync`를 구성합니다. 공유 대기 키·status·재시도·ACK 검사는 유지하며 각 클라이언트가 자기 UUID의 결과만 처리합니다. 사용자별 활성 대기 상한은 모드별 50개이고 거부 원본은 따로 보존합니다. 출처 불명 UUID를 현재 사용자로 바꾸거나 임의 선점하지 않습니다. 서버 시작 확인이 없는 판의 시작 시각을 재시도 때 꾸며 만들지 않습니다.
 
 오프라인 전송은 각 대기 키의 `.status`에 거부 메타데이터를 분리합니다. 연결 복구·재접속·5~60초 재시도와 Retry-After를 사용하고, 명시적인 영구 거부는 원본을 보관하며 재POST하지 않습니다. 불명확한 검증 오류는 확인 보류로 구분합니다. 저장 응답은 원본 필드를 대조하며 잘못된 ACK는 대기 원본을 제거하지 않습니다. v2 소스는 과거 거부 기록의 존재만으로 저장 실패 안내를 계속 띄우지 않으며, 안내를 지우는 동작이 원본 삭제나 재전송 재개를 뜻하지 않습니다. [오프라인 검증 기록](OFFLINE_SYNC.md)의 소스 검사/공개 배포 범위를 따릅니다.
 

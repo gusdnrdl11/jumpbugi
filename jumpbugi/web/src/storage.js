@@ -42,10 +42,19 @@ export class PlayerStore {
     this.identity = validIdentity(identity) ? identity : {
       player_id: makeId(random), nickname: `JumpBugi_${String(Math.floor(random() * 1000)).padStart(3, '0')}`,
     };
+    const browserId = this.read('browser-id');
+    this.browserId = typeof browserId === 'string' && browserId.length ? browserId : makeId(random);
+    this.write('browser-id', this.browserId);
+    const profiles = this.read('profiles');
+    const known = new Map((Array.isArray(profiles) ? profiles : []).filter(validIdentity)
+      .map(profile => [profile.player_id, { player_id: profile.player_id, nickname: profile.nickname }]));
+    known.set(this.identity.player_id, { ...this.identity });
+    this.profiles = [...known.values()];
+    this.write('profiles', this.profiles);
     this.write('identity', this.identity);
     const saved = this.read('results');
-    this.results = Array.isArray(saved) ? saved.filter(validResult).slice(-50) : [];
-    this.best = this.results.filter(result => result.player_id === this.identity.player_id).reduce((best, result) => Math.max(best, result.score), 0);
+    this.results = Array.isArray(saved) ? saved.filter(validResult) : [];
+    this.best = this.currentResults.reduce((best, result) => Math.max(best, result.score), 0);
   }
 
   read(key) {
@@ -62,15 +71,23 @@ export class PlayerStore {
     } catch { this.persistent = false; }
   }
 
-  get isDemo() { return this.results.length === 0; }
+  get currentResults() { return this.results.filter(result => result.player_id === this.identity.player_id); }
+
+  get isDemo() { return this.currentResults.length === 0; }
 
   setNickname(value) {
     const result = validateNickname(value);
     if (!result.ok) return result;
     const changed = this.identity.nickname !== result.nickname;
-    // Keep this object and player_id: the API client shares the same identity.
-    this.identity.nickname = result.nickname;
-    this.write('identity', this.identity);
+    if (changed) {
+      // A different nickname starts a distinct ranking user. The previous
+      // identity object remains immutable for its pending API operations.
+      this.identity = { player_id: makeId(this.random), nickname: result.nickname };
+      this.profiles.push({ ...this.identity });
+      this.write('profiles', this.profiles);
+      this.write('identity', this.identity);
+      this.best = 0;
+    }
     return { ...result, changed, persistent: this.persistent };
   }
 
@@ -84,10 +101,13 @@ export class PlayerStore {
     };
     this.results.push(result);
     // Keep the best result even after more than 50 attempts.
-    if (this.results.length > 50) {
-      const bestResult = this.results.reduce((a, b) => a.score >= b.score ? a : b);
-      this.results = this.results.slice(-50);
-      if (!this.results.includes(bestResult)) this.results[0] = bestResult;
+    const owned = this.currentResults;
+    if (owned.length > 50) {
+      const bestResult = owned.reduce((a, b) => a.score >= b.score ? a : b);
+      const kept = owned.slice(-50);
+      if (!kept.includes(bestResult)) kept[0] = bestResult;
+      const keep = new Set(kept);
+      this.results = this.results.filter(result => result.player_id !== this.identity.player_id || keep.has(result));
     }
     this.best = Math.max(this.best, score);
     this.write('results', this.results);
@@ -95,6 +115,6 @@ export class PlayerStore {
   }
 
   leaderboard() {
-    return [...(this.isDemo ? DEMO : this.results)].sort((a, b) => b.score - a.score || b.survival_time - a.survival_time).slice(0, 5);
+    return [...(this.isDemo ? DEMO : this.currentResults)].sort((a, b) => b.score - a.score || b.survival_time - a.survival_time).slice(0, 5);
   }
 }

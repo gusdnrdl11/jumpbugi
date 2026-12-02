@@ -474,3 +474,100 @@ export class LocalServerSync {
     return this.snapshot;
   }
 }
+
+// Reuse the existing queue/retry protocol for each browser-owned ranking UUID.
+// Switching users never mutates a client's identity, bearer or queued payloads.
+export class BrowserServerSync {
+  constructor({ identity, profiles = [identity], onChange = () => {}, ...options }) {
+    this.options = options;
+    this.enabled = options.enabled ?? false;
+    this.online = options.online ?? globalThis.navigator?.onLine !== false;
+    this.onChange = onChange;
+    this.clients = new Map();
+    this.lastBoard = null;
+    this.boardSequence = 0;
+    this.lastBoardSequence = 0;
+    this.active = this.client(identity);
+    if (!this.enabled) return;
+    try {
+      const storage = options.storage === undefined ? globalThis.localStorage : options.storage;
+      const key = options.cloud ? CLOUD_PENDING_KEY : PENDING_KEY;
+      const pending = JSON.parse(storage?.getItem(key) ?? '[]');
+      if (Array.isArray(pending)) {
+        for (const profile of profiles) {
+          if (pending.some(run => run?.player_id === profile.player_id)) this.client(profile);
+        }
+      }
+    } catch { /* Each existing client reports its own persistence failures. */ }
+  }
+
+  client(identity) {
+    if (!this.clients.has(identity.player_id)) {
+      let previousBoard = null;
+      let boardSequence = 0;
+      const fetch = (this.options.fetch ?? globalThis.fetch).bind(globalThis);
+      const client = new LocalServerSync({ ...this.options,
+        fetch: (url, options) => {
+          if (url.endsWith('/api/leaderboard?limit=5')) boardSequence = ++this.boardSequence;
+          return fetch(url, options);
+        },
+        identity: { ...identity }, online: this.online,
+        onChange: snapshot => {
+          if (client.leaderboard !== null && client.leaderboard !== previousBoard) {
+            previousBoard = client.leaderboard;
+            if (boardSequence >= this.lastBoardSequence) {
+              this.lastBoardSequence = boardSequence;
+              this.lastBoard = snapshot.leaderboard;
+            }
+          }
+          this.onChange(this.snapshot);
+        } });
+      this.clients.set(identity.player_id, client);
+    }
+    return this.clients.get(identity.player_id);
+  }
+
+  get snapshot() {
+    const current = this.active.snapshot;
+    const states = [...this.clients.values()].map(client => client.snapshot);
+    const sum = key => states.reduce((total, state) => total + state[key], 0);
+    return Object.freeze({ ...current, leaderboard: this.lastBoard?.map(row => ({ ...row })) ?? null,
+      pendingCount: sum('pendingCount'), retryableCount: sum('retryableCount'), rejectedCount: sum('rejectedCount'),
+      persistent: states.every(state => state.persistent), retryScheduled: states.some(state => state.retryScheduled),
+      saveIssue: states.some(state => state.saveIssue === 'storage') ? 'storage'
+        : states.find(state => state.saveIssue === 'temporary')?.saveIssue
+          ?? current.saveIssue });
+  }
+
+  targets() {
+    return [...this.clients.values()].filter(client => client !== this.active && client.pending.length)
+      .concat(this.active);
+  }
+
+  beginRun() { return this.active.beginRun(); }
+
+  async submit(run) {
+    // Only identities already owned by this browser may drain the shared queue.
+    await this.clients.get(run?.player_id)?.submit(run);
+    return this.snapshot;
+  }
+
+  async retry(options) {
+    for (const client of this.targets()) await client.retry(options);
+    return this.snapshot;
+  }
+
+  syncIdentity(identity) {
+    this.active = this.client(identity);
+    this.onChange(this.snapshot);
+    return this.retry();
+  }
+
+  async setOnline(online) {
+    this.online = Boolean(online);
+    for (const client of this.targets()) await client.setOnline(this.online);
+    return this.snapshot;
+  }
+
+  dispose() { for (const client of this.clients.values()) client.dispose(); }
+}

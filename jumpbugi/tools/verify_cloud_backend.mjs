@@ -202,10 +202,12 @@ async function connect(browser, result) {
 
 // The credential stays entirely inside the browser. CDP returns only status/data.
 const credentialExpression = `localStorage.getItem('jumpbugi.web.v1.api-credential.' + encodeURIComponent(${JSON.stringify(cloudOrigin)}) + '.' + JSON.parse(localStorage.getItem('jumpbugi.web.v1.identity')).player_id)`;
-async function browserApi(client, route, method = 'GET', body, authenticated = true) {
+async function browserApi(client, route, method = 'GET', body, authenticated = true, ownerPlayerId) {
+  const credential = ownerPlayerId === undefined ? credentialExpression
+    : `localStorage.getItem('jumpbugi.web.v1.api-credential.' + encodeURIComponent(${JSON.stringify(cloudOrigin)}) + '.' + ${JSON.stringify(ownerPlayerId)})`;
   return client.evaluate(`(async () => {
     const headers = {};
-    ${authenticated ? `headers.Authorization = 'Bearer ' + (${credentialExpression});` : ''}
+    ${authenticated ? `headers.Authorization = 'Bearer ' + (${credential});` : ''}
     ${body === undefined ? '' : `headers['Content-Type'] = 'application/json';`}
     const response = await fetch(${JSON.stringify(cloudOrigin + route)}, {method:${JSON.stringify(method)},
       headers, credentials:'omit', cache:'no-store', redirect:'error',
@@ -236,6 +238,7 @@ try {
       assert.deepEqual(await client.evaluate(`({origin:location.origin, secure:isSecureContext, cloud:window.__JUMPBUGI__.server.cloud})`),
         { origin: target.origin, secure: true, cloud: true });
       const identity = await client.evaluate(`JSON.parse(localStorage.getItem('jumpbugi.web.v1.identity'))`);
+      const browserId = await client.evaluate(`JSON.parse(localStorage.getItem('jumpbugi.web.v1.browser-id'))`);
       result.player_id = identity.player_id;
       await client.evaluate(`sessionStorage.setItem('__jumpbugi_qa_credential', ${credentialExpression})`);
       result.checks.push('Secure Pages origin loads candidate files and registers through browser CORS');
@@ -270,26 +273,45 @@ try {
         document.querySelector('#nickname-input').value='검증부기';
         document.querySelector('#nickname-form').requestSubmit();`);
       await client.until(`window.__JUMPBUGI__.server.state === 'saved' && window.__JUMPBUGI__.server.registeredNickname === '검증부기'`);
-      result.expected_current_nickname = '검증부기';
+      result.expected_current_nickname = identity.nickname;
       const changed = await client.evaluate(`JSON.parse(localStorage.getItem('jumpbugi.web.v1.identity'))`);
-      assert.equal(changed.player_id, identity.player_id);
+      assert.notEqual(changed.player_id, identity.player_id);
       assert.equal(changed.nickname, '검증부기');
+      assert.equal(await client.evaluate(`document.querySelector('#ranking-best').textContent`), '기록 없음');
+      await client.evaluate(`sessionStorage.setItem('__jumpbugi_qa_next_credential', ${credentialExpression})`);
       await client.send('Page.reload', { ignoreCache: true });
       await client.until(`window.__JUMPBUGI__?.phase === 'ready'`, 30000);
       await client.until(`window.__JUMPBUGI__.server.state === 'saved'`);
-      assert.equal(await client.evaluate(`(${credentialExpression}) === sessionStorage.getItem('__jumpbugi_qa_credential')`), true);
-      await client.evaluate(`sessionStorage.removeItem('__jumpbugi_qa_credential')`);
+      assert.equal(await client.evaluate(`(${credentialExpression}) === sessionStorage.getItem('__jumpbugi_qa_next_credential')`), true);
+      assert.equal(await client.evaluate(`(${credentialExpression}) !== sessionStorage.getItem('__jumpbugi_qa_credential')`), true);
+      await client.evaluate(`sessionStorage.removeItem('__jumpbugi_qa_credential'); sessionStorage.removeItem('__jumpbugi_qa_next_credential')`);
       assert.deepEqual(await client.evaluate(`JSON.parse(localStorage.getItem('jumpbugi.web.v1.identity'))`), changed);
-      const reloaded = await browserApi(client, historyRoute);
+      assert.equal(await client.evaluate(`JSON.parse(localStorage.getItem('jumpbugi.web.v1.browser-id'))`), browserId);
+      const reloaded = await browserApi(client, historyRoute, 'GET', undefined, true, identity.player_id);
       assert.equal(reloaded.status, 200);
       const stored = reloaded.body.items.filter(item => item.run_id === run.run_id);
       assert.equal(stored.length, 1);
       assert.equal(stored[0].nickname, identity.nickname);
       assert.equal(stored[0].score, run.score);
+      const newHistoryRoute = `/api/runs?player_id=${encodeURIComponent(changed.player_id)}&limit=50`;
+      assert.deepEqual((await browserApi(client, newHistoryRoute)).body.items, []);
+      await client.evaluate(`document.querySelector('#start-button').click()`);
+      await client.until(`window.__JUMPBUGI__.phase === 'gameover'`, 30000);
+      await client.until(`window.__JUMPBUGI__.server.state === 'saved' && window.__JUMPBUGI__.server.pendingCount === 0`);
+      const nextRun = await client.evaluate(`JSON.parse(localStorage.getItem('jumpbugi.web.v1.results')).at(-1)`);
+      assert.equal(nextRun.player_id, changed.player_id);
+      assert.equal(nextRun.nickname, changed.nickname);
+      const newHistory = await browserApi(client, newHistoryRoute);
+      assert.equal(newHistory.body.items.length, 1);
+      assert.equal(newHistory.body.items[0].run_id, nextRun.run_id);
+      result.next_player_id = changed.player_id;
+      result.next_run_id = nextRun.run_id;
+      result.next_submitted_run = nextRun;
       const leaderboard = await browserApi(client, '/api/leaderboard?limit=100');
       assert.equal(leaderboard.status, 200);
-      assert.equal(leaderboard.body.items.find(item => item.player_id === identity.player_id)?.nickname, '검증부기');
-      result.checks.push('Reload preserves UUID/token; current nickname changes while original run nickname remains');
+      assert.equal(leaderboard.body.items.find(item => item.player_id === identity.player_id)?.nickname, identity.nickname);
+      assert.equal(leaderboard.body.items.find(item => item.player_id === changed.player_id)?.nickname, changed.nickname);
+      result.checks.push('Stable browser ID, distinct UUIDs/tokens and reloaded B with no inherited history; natural B gameplay and A/B ranking/history remain separate');
       assert.ok(result.api_requests.some(item => item.method === 'OPTIONS' && item.status === 200), 'Browser must exercise genuine CORS preflight');
       assert.ok(result.api_requests.filter(item => item.method !== 'OPTIONS').every(item => item.allowed_origin === target.origin), 'API responses must use exact Pages Origin');
       assert.deepEqual(result.errors, []);

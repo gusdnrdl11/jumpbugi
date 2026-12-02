@@ -116,7 +116,7 @@ test('the personal best survives more than fifty lower attempts and a reload', (
   assert.equal(makeStore(storage).best, 999);
 });
 
-test('renaming trims the name while preserving identity, best score and historical snapshots', () => {
+test('renaming creates a new ranking identity without inheriting the previous best or changing history', () => {
   const storage = new MemoryStorage();
   const store = makeStore(storage);
   const identity = store.identity;
@@ -125,16 +125,19 @@ test('renaming trims the name while preserving identity, best score and historic
   const oldResults = JSON.stringify(store.results);
   const changed = store.setNickname('  새Bugi7  ');
   assert.deepEqual(changed, { ok: true, nickname: '새Bugi7', changed: true, persistent: true });
-  assert.equal(store.identity, identity, 'the API client must keep its shared identity reference');
+  assert.notEqual(store.identity, identity, 'pending requests keep their old identity object');
   assert.equal(identity.player_id, originalId);
-  assert.equal(identity.nickname, '새Bugi7');
-  assert.equal(store.best, 120);
+  assert.equal(identity.nickname, previous.nickname);
+  assert.notEqual(store.identity.player_id, originalId);
+  assert.equal(store.identity.nickname, '새Bugi7');
+  assert.equal(store.best, 0);
   assert.equal(JSON.stringify(store.results), oldResults);
   assert.equal(storage.getItem(RESULT_KEY), oldResults);
   const reloaded = makeStore(storage);
-  assert.deepEqual(reloaded.identity, identity);
+  assert.deepEqual(reloaded.identity, store.identity);
   assert.deepEqual(reloaded.results, [previous]);
-  assert.equal(reloaded.best, 120);
+  assert.equal(reloaded.best, 0);
+  assert.equal(reloaded.currentResults.length, 0);
   assert.equal(store.recordRun(run()).nickname, '새Bugi7');
   assert.notEqual(previous.nickname, '새Bugi7');
 });
@@ -171,8 +174,8 @@ test('nickname edits still work for the current session when browser storage is 
   const result = store.setNickname('이번부기');
   assert.equal(result.ok, true);
   assert.equal(result.persistent, false);
-  assert.equal(store.identity, identity);
-  assert.equal(identity.nickname, '이번부기');
+  assert.notEqual(store.identity, identity);
+  assert.equal(store.identity.nickname, '이번부기');
 });
 
 test('a legacy nickname longer than the editing limit does not regenerate its player ID or history', () => {
@@ -186,6 +189,53 @@ test('a legacy nickname longer than the editing limit does not regenerate its pl
   assert.equal(reloaded.identity.player_id, old.player_id);
   assert.deepEqual(reloaded.results, [previous]);
   assert.equal(reloaded.setNickname('새부기').ok, true);
-  assert.equal(reloaded.identity.player_id, old.player_id);
+  assert.notEqual(reloaded.identity.player_id, old.player_id);
   assert.equal(reloaded.results[0].nickname, old.nickname);
+});
+
+test('legacy identity and best survive while a separate browser ID is added once', () => {
+  const storage = new MemoryStorage();
+  const old = { player_id: 'existing-uuid', nickname: '부기' };
+  storage.setItem('jumpbugi.web.v1.identity', JSON.stringify(old));
+  const first = makeStore(storage);
+  const historical = first.recordRun(run(1993, 100));
+  const before = storage.getItem(RESULT_KEY);
+  const again = makeStore(storage);
+  assert.deepEqual(again.identity, old);
+  assert.notEqual(again.browserId, old.player_id);
+  assert.equal(again.browserId, first.browserId);
+  assert.equal(again.best, 1993);
+  assert.equal(storage.getItem(RESULT_KEY), before);
+  assert.deepEqual(again.results, [historical]);
+});
+
+test('each nickname change creates a new UUID even when a former nickname is reused', () => {
+  const store = makeStore(new MemoryStorage());
+  const a = { ...store.identity };
+  const browser = store.browserId;
+  store.setNickname('점프왕');
+  const b = { ...store.identity };
+  store.setNickname(a.nickname);
+  assert.equal(new Set([a.player_id, b.player_id, store.identity.player_id]).size, 3);
+  assert.equal(store.browserId, browser);
+  assert.equal(store.profiles.length, 3);
+  const identity = store.identity;
+  assert.equal(store.setNickname('  ' + identity.nickname + '  ').changed, false);
+  assert.equal(store.identity, identity);
+});
+
+test('new user retention never evicts previous users history or personal best', () => {
+  const storage = new MemoryStorage();
+  const store = makeStore(storage);
+  const original = store.recordRun(run(1993, 100));
+  store.setNickname('점프왕');
+  for (let score = 1; score <= 70; score++) store.recordRun(run(score, score));
+  assert.equal(store.currentResults.length, 50);
+  assert.equal(store.best, 70);
+  assert.deepEqual(store.results.find(row => row.run_id === original.run_id), original);
+  const reloaded = makeStore(storage);
+  assert.equal(reloaded.browserId, store.browserId);
+  assert.equal(reloaded.best, 70);
+  assert.deepEqual(reloaded.profiles, store.profiles);
+  assert.ok(reloaded.leaderboard().every(row => row.player_id === store.identity.player_id));
 });

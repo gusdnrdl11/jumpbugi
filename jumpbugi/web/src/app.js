@@ -1,7 +1,7 @@
 import { GameEngine } from './engine.js';
-import { PlayerStore } from './storage.js';
-import { serverConfiguration, LocalServerSync } from './api.js?v=20261201-audio-1';
-import { GameAudio } from './audio.js?v=20261201-audio-1';
+import { PlayerStore } from './storage.js?v=20261202-identity-1';
+import { serverConfiguration, BrowserServerSync } from './api.js?v=20261202-identity-1';
+import { GameAudio } from './audio.js?v=20261202-identity-1';
 
 const WIDTH = 640;
 const HEIGHT = 360;
@@ -24,8 +24,8 @@ let lastUI = '';
 let lastRankingListKey = null;
 let gameAudio;
 gameAudio = new GameAudio({ onChange: () => refreshAudioButton() });
-const serverSync = new LocalServerSync({
-  ...serverConfiguration(window.location), identity: store.identity,
+const serverSync = new BrowserServerSync({
+  ...serverConfiguration(window.location), identity: store.identity, profiles: store.profiles,
   onChange: () => renderLeaderboard(),
 });
 
@@ -91,7 +91,7 @@ function renderLeaderboard() {
   $('nickname').textContent = store.identity.nickname;
   $('ranking-mode').textContent = server.enabled ? (server.cloud ? '공동 기록' : '로컬 서버 공동 기록')
     : store.isDemo ? '예시 기록' : '이 브라우저의 기록';
-  $('personal-best-label').textContent = '이 브라우저 최고';
+  $('personal-best-label').textContent = '현재 사용자 최고';
   let message = store.isDemo
     ? '첫 플레이 후 내 기록이 표시됩니다.'
     : '이 브라우저에 저장된 기록입니다.';
@@ -114,7 +114,7 @@ function renderLeaderboard() {
   // is ignored. Replacing or natively disabling it can drop keyboard focus.
   retry.setAttribute('aria-disabled', String(busy || server.offline));
   retry.setAttribute('aria-label', needsRetry ? '기록 저장 및 공동 기록 다시 시도' : '공동 기록 새로고침');
-  $('ranking-best').textContent = store.results.length ? `${store.best.toLocaleString('ko-KR')}점` : '기록 없음';
+  $('ranking-best').textContent = store.currentResults.length ? `${store.best.toLocaleString('ko-KR')}점` : '기록 없음';
   const temporaryStorage = !store.persistent || (server.enabled && !server.persistent
     && (server.pendingCount > 0 || server.nicknamePending || server.saveIssue === 'storage'));
   $('storage-note').hidden = !temporaryStorage;
@@ -223,8 +223,8 @@ function saveNickname(event) {
     return;
   }
   closeNicknameEditor();
+  if (result.changed) void serverSync.syncIdentity(store.identity);
   renderLeaderboard();
-  if (result.changed) void serverSync.syncIdentity();
 }
 
 function refreshUI(force = false) {

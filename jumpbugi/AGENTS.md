@@ -6,7 +6,7 @@
 - `docs/GAME_IDEA.md`는 게임 기획·아이디어, `docs/TODO.md`는 미완료 작업이다. 두 문서의 제안을 구현된 기능으로 설명하지 않는다. `docs/CHANGELOG.md`는 작업 당시의 기록이다.
 - `docs/WEB_REVIEW.md`는 웹 코드 검토와 날짜별 점검 범위, `docs/WEB_STUDY.md`는 웹 학습 관리본, `docs/LEARNING_ROADMAP.md`는 기술 습득 순서·독립 실습·완료 기준이다. 학습 예제와 향후 과제를 현재 게임의 구현으로 간주하지 않는다. 웹 학습 문서의 이전 이름은 과거 변경 기록에서만 유지한다.
 - `server/main.py`·`schema.sql`·`local.py`는 FastAPI·PostgreSQL과 로컬 실행 도구다. `web/src/api.js`는 loopback의 `?server=1` 또는 허용된 개인 GitHub Pages에서 기록을 전송한다. 공개 Oracle API·브라우저 소유권·판 시작/결과 검사·백업·과금 보호는 구현되어 있으며 `docs/CLOUD_DEPLOYMENT.md`·`BETA_RELEASE.md`·`OFFLINE_SYNC.md`의 실제 검증 범위를 따른다. 계정 로그인·게임 재연산을 통한 점수 위변조 검증·학습형 NPC는 미구현이다. `web/src/audio.js`는 웹 전용 인트로 음악·효과음과 음소거를 담당한다. `desktop_prototype/backend.py`는 로컬 게임 로직, `web/serve.py`는 독립 정적 개발 서버다. 실행과 재개 기록은 `docs/BACKEND.md`를 따른다.
-- 닉네임 변경은 기존 UUID·과거 결과를 유지한다. `players.nickname`은 현재 이름, `runs.nickname`은 플레이 당시 이름이며 공동 랭킹은 현재 이름을 사용한다. 예전 전송 대기열의 이름을 현재 사용자 이름으로 덮어쓰거나 과거 기록을 일괄 변경하지 않는다. 실제 DB 비밀번호·연결정보는 Git 밖의 로컬 설정에 두고 값 자체를 출력·문서화·커밋하지 않는다.
+- 웹 소스의 닉네임 변경은 2026-12-02 사용자 요청에 따라 새 랭킹 UUID를 생성한다. 로컬 브라우저 ID는 별도 유지하고 기존 사용자 UUID·이름·최고 기록·과거 결과·자격정보를 보존한다. 같은 닉네임도 다른 UUID면 병합하지 않는다. `BrowserServerSync`가 사용자별 기존 `LocalServerSync`를 재사용하며 과거 대기열을 생성 당시 UUID·이름·자격으로 전송한다. 서버 시작 확인이 없는 판은 해당 사용자의 브라우저 기록으로 보존한다. 기존 `players`·`runs`·소유권·점수 검증·재전송 정책은 유지한다. 이 개선의 공개 반영 여부는 [식별 개선 보고서](docs/IDENTITY_CHANGE_2026-12-02.md)에서 확인한다. 실제 DB 비밀번호·연결정보는 Git 밖에 두고 값 자체를 출력·문서화·커밋하지 않는다.
 - `docs/prompts/README.md`에서 실제 요청 원문·재사용 양식·기존 설계 자료를 구분한다. 출처나 사용 이력이 확인되지 않은 프롬프트를 과거 사용 기록으로 만들지 않으며 민감정보를 포함하지 않는다. 기존 보관 원문은 색인에서 연결한다.
 - Git 루트는 이 폴더의 상위다. GitHub Pages는 상위 `.github/workflows/deploy.yml`의 `./jumpbugi/web`을 업로드한다. 저장소 문서 경로와 배포 파일 경로를 구분하고, 문서 정리 때문에 실행 소스·자산·워크플로를 이동하거나 기존 모듈을 더 나누지 않는다.
 
