@@ -1,0 +1,10 @@
+{
+  "repository": "gusdnrdl11/jumpbugi",
+  "channel": "web",
+  "release": "20261201-audio-1",
+  "version": "0.1.0",
+  "game_version": "0.1.0",
+  "api_version": "0.1.0",
+  "pages_url": "https://gusdnrdl11.github.io/jumpbugi/",
+  "api_base": "https://140.83.82.104"
+}

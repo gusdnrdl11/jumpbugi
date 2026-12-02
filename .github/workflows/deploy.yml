@@ -1,18 +1,73 @@
-name: Deploy Jumpbugi
+name: Deploy Jumpbugi Web
 
 on:
   push:
     branches: [main]
+    paths:
+      - 'jumpbugi/web/**'
+      - '!jumpbugi/web/**/*.md'
+      - 'jumpbugi/server/main.py'
+      - 'jumpbugi/server/schema.sql'
+      - 'jumpbugi/server/requirements.txt'
+      - 'jumpbugi/server/tests/test_public_api.py'
+      - 'jumpbugi/tools/verify_release_contract.py'
+      - 'jumpbugi/tools/test_release_contract.py'
+      - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
+
+concurrency:
+  group: jumpbugi-pages
+  cancel-in-progress: false
 
 jobs:
-  deploy:
+  verify:
+    # The tutoring mirror is source material, not a production deployment target.
+    if: github.repository == 'gusdnrdl11/jumpbugi' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Verify web behavior and official API routing
+        run: npm test --prefix jumpbugi/web
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install API test dependencies
+        run: python -m pip install -r jumpbugi/server/requirements.txt
+
+      - name: Verify public API boundary without a database
+        working-directory: jumpbugi
+        run: python -B -m unittest server.tests.test_public_api.PublicBoundaryTests -v
+
+      - name: Verify web release and API compatibility
+        run: |
+          python -B jumpbugi/tools/verify_release_contract.py
+          python -B -m unittest discover -s jumpbugi/tools -p test_release_contract.py -v
+
+  deploy:
+    needs: verify
+    if: github.repository == 'gusdnrdl11/jumpbugi' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
 
     environment:
       name: github-pages
@@ -21,9 +76,19 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Stamp the exact deployed web commit
+        run: python -B jumpbugi/tools/verify_release_contract.py --write-deployment
 
       - name: Upload web files
         uses: actions/upload-pages-artifact@v3

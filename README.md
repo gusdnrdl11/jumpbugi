@@ -12,7 +12,7 @@
 ├── jumpbugi/                    현재 게임과 프로젝트 문서
 │   ├── desktop_prototype/       Python/Pygame 기준본
 │   ├── web/                     독립 웹 게임과 실행 자산
-│   ├── server/                  로컬 FastAPI·PostgreSQL·실행 도구
+│   ├── server/                  Oracle/로컬 FastAPI·PostgreSQL·운영 도구
 │   ├── docs/                    구조·기록·학습·프롬프트
 │   ├── image/                   Pygame 자산과 보존 이미지
 │   ├── tests/                   Python 자동 검사
@@ -46,6 +46,12 @@ python -B jumpbugi/web/serve.py
 
 ## 배포와 확장 상태
 
-웹은 GitHub Pages에 배포되어 있습니다(사용자 제공 운영 상태). [배포 워크플로](.github/workflows/deploy.yml)는 `main` push 또는 수동 실행에서 `./jumpbugi/web`을 업로드합니다. 이 정리는 워크플로와 배포 경로를 변경하지 않습니다. 원격 배포 성공 이력·서비스 주소는 이번 로컬 검증에서 확인하지 않았습니다.
+공식 서비스 저장소는 [gusdnrdl11/jumpbugi](https://github.com/gusdnrdl11/jumpbugi)이며, [기존 게임 주소](https://gusdnrdl11.github.io/jumpbugi/)와 해당 주소의 QR코드를 유지합니다. [배포 워크플로](.github/workflows/deploy.yml)는 공식 저장소의 `main`에서 웹·배포·API 호환 검사 관련 변경이 있을 때 `./jumpbugi/web`을 GitHub Pages에 배포합니다. 데스크톱·학습·문서만 바꾸면 웹 자동 배포는 실행하지 않습니다.
 
-로컬 FastAPI·PostgreSQL을 통한 브라우저별 결과 저장·사용자별 최고 기록을 구현했습니다. [로컬 실행·API·DB·검증 안내](jumpbugi/docs/BACKEND.md)를 따라 같은 `http://127.0.0.1:8000/?server=1` 주소를 Chrome과 Edge에서 엽니다. 클라우드 운영·계정 인증·게임 재연산을 통한 점수 검증은 향후 계획입니다. Pages는 기존 브라우저 저장 모드를 유지합니다.
+`hansung-tutoring/jumpbugi`는 튜터링 보관용입니다. Pages 배포 워크플로는 비활성화되어 있으며 서비스 배포 대상으로 사용하지 않습니다. 공식 워크플로에도 저장소 조건을 두어 튜터링 사본에서 배포 작업이 실행되지 않게 합니다.
+
+이 PC의 `main` upstream·기본 push 대상은 공식 `origin/main`으로 설정했습니다. 서비스 반영은 `git push origin main`으로 대상을 명시합니다. 튜터링 동기화는 별도 작업입니다.
+
+공식 웹은 Oracle FastAPI `https://140.83.82.104`에 연결하고 PostgreSQL에 매 판 결과를 저장합니다. 공동 랭킹은 DB의 사용자별 최고 기록을 조회합니다. 일반 로컬 정적 웹은 브라우저에만 저장하고, 로컬 DB 개발은 [BACKEND](jumpbugi/docs/BACKEND.md)의 `http://127.0.0.1:8000/?server=1`을 사용합니다. 계정 로그인·게임 재연산 검증은 미구현입니다.
+
+웹 릴리스는 [release.json](jumpbugi/web/release.json), 오프라인 데스크톱 버전은 [desktop_prototype](jumpbugi/desktop_prototype/__init__.py)의 `__version__`으로 별도 관리합니다. 기록의 `game_version`과 FastAPI 버전은 API 호환 계약이며 정적 웹 배포 번호와 다릅니다. 변경 시 이전 미전송 기록을 보존하고 서버 호환성을 먼저 확인합니다. 실제 서버는 별도 설치 경로를 사용하므로 GitHub push만으로 백엔드가 갱신되지 않습니다. [배포 점검 보고서](jumpbugi/docs/DEPLOYMENT_AUDIT_2026-12-02.md)에 현재 검증 범위를 기록합니다.

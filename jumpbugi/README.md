@@ -2,7 +2,7 @@
 
 점프부기는 장애물을 뛰어넘거나 아래로 달려 통과하는 러너입니다. Python/Pygame **HansungRun Pygame Prototype 1.0**과 HTML/CSS/JavaScript **점프부기 Web 0.1.0**을 함께 보관합니다. 두 버전의 실행과 점수 저장은 독립적입니다. Pygame 기준본은 Python·게임 규칙 학습과 향후 게임 AI 실험의 참고 대상으로 유지하며 라즈베리파이 이식에도 참고합니다. 모방학습·강화학습·학습형 NPC는 아직 구현하지 않았습니다.
 
-**2026-11-29 베타 판정: 소규모 학습용 베타 GO.** 기술 검증 9개와 사용자 OCI 콘솔 확인 2개를 완료했습니다. [공식 웹 게임](https://gusdnrdl11.github.io/jumpbugi/)은 최초 랭킹 응답 전 로컬 순위를 노출하지 않으며, 최신 확인 배포는 12월 1일 오프라인 전송 v2 `20261201-offline-2`입니다. 최신 판정·저장 증거·운영 한계는 [BETA_RELEASE](docs/BETA_RELEASE.md)에 모았습니다.
+**공식 서비스는 [gusdnrdl11/jumpbugi](https://github.com/gusdnrdl11/jumpbugi)의 `main` → `web/` → [기존 게임 주소](https://gusdnrdl11.github.io/jumpbugi/)입니다.** 튜터링 저장소는 배포하지 않습니다. 2026-12-02 공개 오디오판 `20261201-audio-1`의 12파일 일치와 Chrome·Edge·모바일 모사의 실제 Oracle 저장·랭킹·재접속을 확인했습니다. [배포 구조 점검](docs/DEPLOYMENT_AUDIT_2026-12-02.md)에 원인·변경·검증 범위를 기록합니다. 기존 소규모 학습용 베타 GO와 운영 한계는 [BETA_RELEASE](docs/BETA_RELEASE.md)를 따릅니다.
 
 **2026-12-01 운영 복구:** 월초 트래픽 계측의 DB 발행 지연을 수정해 공개 API를 복구했습니다. 기존 보호·기록을 보존하고 PC·모바일 모사의 실제 저장과 실제 백업 재실행 후 정상 동작을 확인했습니다. [사건 보고서](docs/INCIDENT_2026-12-01_API.md)를 참고하세요.
 
@@ -124,7 +124,9 @@ Pygame 기록은 `desktop_prototype.config.HIGH_SCORE_PATH`가 가리키는 `txt
 
 기록판의 닉네임 옆 **변경** 버튼에서 2~12자의 이름을 선택적으로 설정할 수 있습니다. 바꾸지 않으면 자동 생성 이름으로 바로 플레이합니다. 닉네임을 바꿔도 UUID·기존 결과·최고점수는 유지됩니다. 서버 공동 랭킹은 현재 이름을 표시하고 과거 결과는 당시 이름을 보존합니다. **이 브라우저 최고**와 서버 공동 기록은 저장 범위가 다르므로 점수가 다를 수 있습니다. 과거 로컬 기록을 일괄 업로드하지 않습니다.
 
-웹은 [개인 GitHub Pages](https://gusdnrdl11.github.io/jumpbugi/)에 배포되어 있습니다. 최신 공개 확인본은 12월 1일 오프라인 v2 `d04b049`·`20261201-offline-2`이며 양쪽 main·Pages 반영과 공개 7파일 일치·랭킹 GET 200을 확인했습니다. 11월 29일 `6215829`의 공개 브라우저 48개와 사용자 실물 휴대폰 로딩 확인은 당시 기록입니다. 현재 오디오 소스의 공개 반영을 뜻하지 않습니다. [배포 워크플로](../.github/workflows/deploy.yml)는 기존 `./jumpbugi/web`을 업로드합니다. 튜터링 Pages 주소는 2026-11-28 점검에서 404였으며 클라우드 API 허용 출처에 추가하지 않았습니다.
+웹은 [공식 GitHub Pages](https://gusdnrdl11.github.io/jumpbugi/)에 배포합니다. 2026-12-02 실제 조회에서 오디오판 `a2bc4e4`·`20261201-audio-1`의 배포 성공과 공개 파일 일치를 확인했습니다. [배포 워크플로](../.github/workflows/deploy.yml)는 공식 저장소·main 조건과 검사를 통과한 `./jumpbugi/web`만 업로드합니다. 튜터링 Pages는 꺼져 있고 해당 배포 워크플로도 비활성입니다. 기존 URL·QR코드·API 출처는 유지합니다.
+
+웹의 정적 배포 번호·API 호환 버전은 [release.json](web/release.json), 데스크톱 `1.0.0`은 [desktop_prototype](desktop_prototype/__init__.py)의 `__version__`으로 따로 관리합니다. 웹 기록 형식 `game_version=0.1.0`은 기존 전송 대기열과 서버 검증의 계약이므로 정적 웹 변경마다 올리지 않습니다. API 계약 변경 시 이전 기록을 수용하는 서버를 먼저 배포하고 웹을 갱신합니다. 실제 서버 소스·스키마가 로컬과 일치하면 서버 재배포는 필요하지 않습니다.
 
 [server/](server/README.md)는 로컬 FastAPI·PostgreSQL과 공개 API를 구현합니다. 웹 소스는 위 Pages의 `/jumpbugi/` 경로에서만 `https://140.83.82.104` API를 선택합니다. 공개 모드는 정확한 Origin, 브라우저 Bearer 소유권, 서버 시작 시각과 결과 범위 검사, 요청 제한을 적용합니다. UUID와 Bearer는 브라우저 구분·소유권 확인용이며 실명 계정 인증이나 게임 재연산 검증을 제공하지 않습니다.
 
