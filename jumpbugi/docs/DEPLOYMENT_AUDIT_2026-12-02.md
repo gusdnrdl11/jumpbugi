@@ -60,3 +60,9 @@ SSH 검사는 기존 에이전트·known_hosts 검증을 사용하고 `audit_ser
 비공개 증거는 Git 제외 `output/deployment-audit-api-20261202.json`, `output/github-deployment-audit.json`, `output/service-release-before.json`, `output/service-release-after.json`, `output/service-release-comparison.json`, `output/deployment-qa-sql-20261202.json`, `output/pages-release-verification.json`, `web/.qa/cloud-backend/1796217560753-62960/report.json`에 보관한다. 모바일은 브라우저 모사이며 실물 휴대폰·Safari·사람의 청취를 새로 확인한 결과는 아니다.
 
 배포 후 보고서만 갱신하는 후속 커밋은 문서 경로만 바꾸므로 웹을 다시 배포하지 않는다. 실제 서비스 commit은 공개 `deployment.json`으로 확인한다.
+
+## 후속 요청: 두 main의 소스 동기화
+
+사용자는 기존 배포 점검 완료본을 공식·튜터링 main에 먼저 정리·반영한 뒤 사용자 식별 개선을 시작하도록 요청했다. 이 시점의 완료본은 `deb38f4`까지이며, 이 문서 정리는 그 기준점을 두 저장소에 동기화하기 위한 기록이다. 튜터링의 Pages/배포 워크플로 비활성 상태와 공식 저장소 전용 배포 조건은 유지한다. 소스 동기화는 튜터링 서비스 배포를 의미하지 않는다.
+
+이후의 사용자 식별 개선은 별도 미커밋 작업으로 진행하고, 결과 검토 전 Commit·Push하지 않는다. 운영 DB·스키마·서비스는 해당 개선의 별도 사전 승인 없이 변경하지 않는다.
