@@ -4,7 +4,7 @@
 
 웹/API `0.2.0`·게임 계약 `0.1.0`·캐시 태그 `20261203-offline-analysis-1`을 구현했다. canonical 판별 메타데이터는 UUID별 `.capture.run.<run_id>`·`.capture.origin.<run_id>`에 분리하고, 구형 보류·출처 유실·온라인 거절을 임의로 분석 경로로 바꾸지 않는다. Node **128개 PASS**이며 최종 소스가 고정된 Chrome/Edge PC·390px 터치 모사에서 5시나리오씩 실제 로컬 DB의 검증 24행·미검증 21행을 대조했다. 낮은 점수·ACK 유실·commit 전 단절·A/B·브라우저 정상 종료/재기동·구형 보류 보존도 PASS다.
 
-새 운영 백엔드/DDL/조회 권한은 반영됐으나 이 기록 시점에는 공식 웹 Push·배포·새 공개 플레이가 아직 진행 전이다. [실제 소스·범위·운영 결과](OFFLINE_ANALYTICS_RELEASE_2026-12-04.md)를 따르며 실물 모바일·Safari·NIC 차단·새 뷰 GUI Export를 자동 모사/SQL 결과로 대신하지 않는다.
+새 운영 백엔드/DDL/뷰 SELECT를 반영하고 기능 커밋 `282b08d`를 두 main에 Push했다. 공식 Actions 47186090947 success·공개 13파일/manifest 일치 뒤 **04:34:11~04:37:46 KST** 공개 Chrome/Edge PC·390px 터치 모사에서 검증 24판·분석 21판을 실제 SQL로 대조했다. 환경별 A/B·모든 원본·첫 수신 시각·중복/응답 유실·재기동 1회가 PASS이며 구형 보류 3건은 재분류하지 않았다. 이전 상위 5개·공식 API/CSV 순위 일치와 미검증 run_id 제외도 PASS다. 운영 세 CSV/Pandas·새 데이터 백업/독립 복원·19항목 보존 비교 후 기술 GO다. [최종 보고서](OFFLINE_ANALYTICS_RELEASE_2026-12-04.md)를 따르며 실물 모바일·Safari·NIC 차단·새 뷰 GUI Export를 자동 모사/SQL 결과로 대신하지 않는다.
 
 ## 2026-12-03 오프라인·UUID·실제 DB 회귀
 

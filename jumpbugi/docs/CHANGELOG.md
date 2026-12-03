@@ -5,7 +5,8 @@
 - 사용자가 별도 분석 테이블 구현·검증·운영 반영·뷰 SELECT·필요한 재시작·Commit·Push·최종 배포를 승인했다. 웹/API `0.2.0`·게임 계약 `0.1.0`·태그 `20261203-offline-analysis-1`을 구현했다. 기존 `runs`/랭킹은 유지하고 `offline_analysis_runs`·`run_ingest_registry`·`play_analysis`로 미검증 수집을 분리한다. 닉네임 UUID·기존 큐·원본·7일 제한·보류 비재분류를 유지한다.
 - 최종 로컬 Node 128·실제 PostgreSQL/API 42·CSV 14·릴리스 6·운영 도구 안전 15개와 동시성 반복 60회가 PASS다. source hash가 고정된 3환경 실제 DB에서 검증 24행·미검증 21행, UUID/원본·낮은 점수·재접속·중복·legacy 보류 보존을 확인했다. 새 객체 포함 독립 dump 복원·역할 거부 검사와 실제 세 CSV/Pandas 12산출물도 PASS다.
 - 새 운영 백업·독립 복원·clone DDL/권한 검증 후 04:20 KST 승인된 신규 객체·뷰 SELECT·백엔드를 적용했다. 기존 행·역할/ACL·보호 설정 26경로·Nginx/PG/SSH PID는 유지하고 `jumpbugi`만 재시작했다. API `0.2.0`·capability·정확한 CORS·랭킹 GET과 조회 역할/9개 42501 거부 검사도 PASS다. 기존 정상 신규 1판이 증가해 적용 직후 36 UUID·178판/뷰 legacy178행이며 새 분석/registry는 0행이었다.
-- 이 기록 시점에는 공식 웹 Commit·Push·Actions·공개 신규 수집 및 새 데이터 포함 운영 백업/복원은 아직 대기 중이다. 최종 운영 가능 판정·SHA·배포 run은 [최종 보고서](OFFLINE_ANALYTICS_RELEASE_2026-12-04.md)에서 실제 결과로 갱신한다. [실제 승인/재개 요청](prompts/2026-12-04-offline-analytics-implementation-and-release.md)과 기존 설계 전용 이력을 구분했다.
+- 기능 커밋 `282b08d54be4c893f1d7674766e67bb53ab744d3`를 두 main에 반영했다. 공식 [Actions 47186090947](https://github.com/gusdnrdl11/jumpbugi/actions/runs/47186090947) success·공개 13파일/manifest 일치 뒤 04:34~04:37 KST 실제 3환경에서 QA 6UUID·검증 24판/미검증 21판을 원본·A/B·첫 수신 시각·중복/응답 유실·재접속·랭킹 제외까지 확인했다. 구형 보류 3건은 그대로다. 기존 178판/상위5개를 보존하고 공식 순위는 202행 CSV와 일치했으며 통합 223행(legacy178/검증24/미검증21)의 실제 세 CSV/Pandas도 PASS다.
+- 04:41 KST 기존 managed backup service가 같은 정책으로 새 데이터 포함 41,809B dump를 생성했고 SHA256·무결성·6테이블 독립 복원·OID 정리가 PASS다. 최종 19검사에서 기존 행·ACL·26보호 경로·다른 서비스 PID를 보존했다. guard healthy·오류0·월송신298,113,525B·여유46,336,442,368B이며 기술 GO다. 실제 기기/Safari/NIC·새 뷰 사용자 GUI Export는 미확인이다. [최종 보고서](OFFLINE_ANALYTICS_RELEASE_2026-12-04.md)에 기능 SHA·문서 후속 Git/manifest·[승인/재개 요청](prompts/2026-12-04-offline-analytics-implementation-and-release.md)을 구분했다. QA기록·운영 CSV·백업은 삭제하거나 Git에 넣지 않았다.
 
 ## 2026-12-03
 

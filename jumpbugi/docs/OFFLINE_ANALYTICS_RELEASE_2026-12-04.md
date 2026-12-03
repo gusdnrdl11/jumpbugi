@@ -3,7 +3,7 @@
 - 대상: 공식 `gusdnrdl11/jumpbugi/main`의 웹, 기존 Oracle FastAPI·PostgreSQL
 - 승인: 별도 분석 테이블·registry·통합 뷰, 기존 계정의 뷰 SELECT 추가, 필요한 백엔드 재시작, 검증 후 Commit·Push·공식 배포
 - 버전: 웹/API **`0.2.0`**, 게임 기록 계약 **`0.1.0`**, 웹 릴리스 **`20261203-offline-analysis-1`**
-- 현재 단계: **로컬 필수 검사·백업/독립 복원·운영 백엔드/추가 DDL·조회 권한 검증 PASS. 공식 웹 Push·배포와 공개 플레이 저장 검증은 아직 진행 전이다.**
+- 현재 단계: **구현·로컬 필수 검사·운영 반영·공식 Push/Pages·실제 운영 수집·조회 CSV·새 데이터 포함 백업/독립 복원 PASS. 기술 운영 가능 판정 GO.** 실물 모바일·Safari·NIC 차단·새 뷰의 사용자 GUI Export는 미확인으로 구분한다.
 - 기존 주소·QR: `https://gusdnrdl11.github.io/jumpbugi/` 유지. 튜터링 자동 배포는 비활성 상태를 유지한다.
 - 근거: [설계와 후속 승인](OFFLINE_ANALYTICS_DESIGN_2026-12-03.md), [최초 검증의 실패/범위](OFFLINE_SYNC_FINAL_2026-12-03.md), [구현·배포 승인 요청](prompts/2026-12-04-offline-analytics-implementation-and-release.md)
 
@@ -105,22 +105,39 @@ ORDER BY verification_status;
 python -B tools/analyze_play_csv.py --players output/analytics-input/players.csv --runs output/analytics-input/runs.csv --play-analysis output/analytics-input/play_analysis.csv --output-dir output/analytics
 ```
 
-프로젝트 `jumpbugi/` 기준이다. 선택 인자를 생략하면 기존 공식 7종 CSV·summary를 유지하고 지정하면 분석용 4종 CSV를 추가한다. 미검증 점수를 공식 최고점/주간 랭킹 출력에 섞지 않는다. CSV는 수동 스냅샷이며 자동 동기화되지 않는다. **새 뷰의 사용자 DBeaver GUI Export는 아직 미확인**이며, 앞선 기존 두 CSV GUI 완료 확인과 이번 서버 역할/로컬 실제 CSV 검사를 구분한다.
+프로젝트 `jumpbugi/` 기준이다. 선택 인자를 생략하면 기존 공식 7종 CSV·summary를 유지하고 지정하면 분석용 4종 CSV를 추가한다. 미검증 점수를 공식 최고점/주간 랭킹 출력에 섞지 않는다. CSV는 수동 스냅샷이며 자동 동기화되지 않는다.
 
-## 최종 공개 반영 — 진행 중
+공개 수집 후 **04:39:38 KST** 실제 운영 조회 역할로 같은 snapshot의 사용자 42행·공식 결과 202행·통합 223행을 세 CSV로 추출하고 Pandas 12산출물을 확인했다. 통합은 `ranked_legacy=178`·`verified_online=24`·`unverified_offline=21`이며 미검증은 공식 분석에 섞이지 않았다. 원시 운영 자료는 Git 제외 `output/offline-operating-export-20261203T193938Z/`에만 보관한다. **새 뷰의 사용자 DBeaver GUI Export는 미확인**이며 서버 역할/실제 CSV 검사와 구분한다. 사용자는 기존 운영 조회 연결에서 위 SELECT를 실행하고 쿼리 파일의 통합 결과를 UTF-8/헤더 포함 CSV로 내보내면 된다. 비밀번호·키를 채팅에 보낼 필요가 없다.
 
-| 항목 | 현재 판정 | 남은 확인 |
+## 최종 공개 반영
+
+| 항목 | 판정 | 실제 근거 |
 | --- | --- | --- |
-| 기능 소스 Commit ID | **미실행** | 최종 diff·문서·비밀/원시 자료 제외 검토 후 기록 |
-| 공식 main Push | **미실행** | backend 지원 상태를 확보한 뒤 최종 소스 Push |
-| GitHub Actions·공식 Pages | **미확인** | 실제 성공 run·공개 파일·commit manifest 대조 |
-| 공개 온라인→`runs` | **미확인** | 배포한 웹의 실제 QA 플레이·직접 SQL 대조 |
-| 공개 완전 오프라인→분석 테이블 | **미확인** | 자동 복구·당시 UUID/이름·시각·중복·랭킹 제외·뷰 대조 |
-| 새 운영 데이터 포함 백업/독립 복원 | **미확인** | 실제 수집한 분석 행 포함 dump·복원·타이머/정책 보존 |
-| 튜터링 배포 비활성 유지 | **최종 재확인 대기** | 기존 비활성 상태를 바꾸지 않고 확인 |
-| 실물 PC/모바일 사용자 확인 | **미확인** | 자동 브라우저/터치 모사와 실제 기기를 구분 |
+| 기능 소스 Commit ID | **PASS** | `282b08d54be4c893f1d7674766e67bb53ab744d3` |
+| 공식·튜터링 main Push | **PASS** | 기능 소스 `282b08d`를 두 main에 반영, 튜터링은 소스 보관만 유지 |
+| GitHub Actions·공식 Pages | **PASS** | [Actions 47186090947](https://github.com/gusdnrdl11/jumpbugi/actions/runs/47186090947) verify/deploy success. 04:34 KST 공개 13파일과 deployment manifest의 기능 SHA 일치 |
+| 공개 온라인→`runs` | **PASS** | 실제 3환경의 24판, 당시 UUID·이름·모든 원본 필드·최초 수신 시각을 직접 SQL 대조 |
+| 공개 완전 오프라인→분석 테이블 | **PASS** | 실제 3환경의 21판, 복구 자동 전송·A/B 분리·재기동·중복 방지·공식 랭킹/경품 제외 |
+| 통합 뷰·실제 운영 CSV/Pandas | **PASS** | 42/202/223행의 같은 snapshot 입력 3개·출력 12개, 검증별 집계 분리 |
+| 새 운영 데이터 포함 백업/독립 복원 | **PASS** | 6테이블·분석 21행·registry 48행 포함 실제 managed dump와 독립 복원·OID 정리 |
+| 튜터링 배포 비활성 유지 | **PASS** | Pages 404, 워크플로 `disabled_manually` 재확인 |
+| 실물 모바일·Safari·실제 NIC/새 뷰 GUI Export | **미확인** | 실제 PC Chrome/Edge 자동 실행·모바일 터치 모사·서버 역할/CSV 확인과 구분 |
 
-최종 단계가 끝나기 전에는 전체 운영 완료·모든 항목 PASS로 표시하지 않는다. 지금까지 로컬 필수 검사는 모두 통과했고 백엔드/권한 준비도 정상이나 새 웹의 종단간 운영 가능 판정은 공개 수집 시험 후 확정한다. 실제 배포 SHA와 Actions URL은 최종 갱신에서 기록한다.
+**04:34:11~04:37:46 KST 공개 실행**에서 QA UUID 6개로 환경별 검증 8판·분석 7판·구형 보류 1건과 정상 브라우저 재시작 1회를 확인했다. 적용 전 178판에서 공식 202판으로, 사용자 36→42·자격 34→40·시작 179→203으로 증가했다. 통합 뷰는 223행이고 registry는 48행이다. QA 45판은 `QA수집A/B`와 비공개 시험 UUID 목록으로 구분해 보존하며 삭제하지 않았다. 구형 보류 3건은 계속 브라우저에만 남고 새 분석 경로로 바뀌지 않았다.
+
+온라인·분석 양쪽의 ACK 응답 유실을 포함해 최초 `received_at`과 모든 원본 필드를 SQL로 대조했고 유효 판의 중복·누락이 없다. 공개 실행 전후 소스 해시도 동일했다. 기존 178판의 상위 5개는 QA 후에도 그대로이며 현재 API 순위는 202개 공식 결과 CSV의 계산과 일치하고 미검증 판의 run_id는 랭킹에 없다. 신규 수집의 기술 운영 판정은 **GO**다. 아직 수행하지 않은 실물 기기·새 GUI 확인을 PASS로 표시하지 않는다.
+
+최종 문서 갱신은 기능 로직을 바꾸지 않는 별도 commit으로 반영한다. 이 문서 안에서 미래의 자기 commit SHA를 추정하지 않는다. 최신 두 main의 Git HEAD·실제 [공식 Actions](https://github.com/gusdnrdl11/jumpbugi/actions)·[배포 manifest](https://gusdnrdl11.github.io/jumpbugi/deployment.json)가 문서 후속 반영의 기준이며, 위 `282b08d`는 실제 공개 수집 검사를 통과한 기능 소스 기준점이다.
+
+## 새 데이터 포함 백업·보호·용량 최종 확인
+
+**04:41:03 KST** 기존 managed backup service를 같은 정책으로 수동 실행해 gzip:6 **41,809B** dump·SHA256·전체 무결성 검사를 통과했다. 실제 독립 복원에서 `players=42`, `runs=202`, `player_credentials=40`, `run_starts=203`, `offline_analysis_runs=21`, `run_ingest_registry=48`이 모두 일치했고 자체 임시 DB는 OID 대조 후 정리했다. timer와 다른 서비스 PID는 유지됐고 다음 정시 실행은 조회 시점 기준 **12월 5일 04:00 KST**였다. 최초 사전 검사에서 관리 디렉터리를 root 소유로 잘못 가정한 검사는 service 시작 전에 멈췄으며, 실제 기존 `ubuntu` 소유·0700/0600을 확인해 수정했다. chown이나 정책 변경을 하지 않았고 실제 백업 실패가 아니었다.
+
+최종 비교 **19항목 PASS**와 별도 운영 적용 시 역할/ACL 비교로 이전 177판과 웹 배포 직전 178판을 포함한 기존 행·권한·보호 설정 26경로의 해시/메타데이터를 보존했다. API는 허용한 한 번의 재시작 이후 정상이고 Nginx·PG·SSH·vnStat PID도 유지됐다. **04:42:39 KST** guard는 3초 전 검사·오류 0·healthy, 월 송신 **298,113,525B**로 기존 5GB 경고/10GB 차단 아래였다. 디스크 여유는 **46,336,442,368B**다.
+
+분석 21행의 테이블+인덱스는 **65,536B**, registry 48행은 **49,152B**, 분석 평균 행 크기는 **160B**로 측정했다. 이 작은 표본을 선형 용량/비용 예측이나 hard cap으로 해석하지 않는다. 데이터·인덱스·WAL·백업의 실제 증가를 기존 감시로 계속 확인해야 한다.
+
+최종 개인 증거는 `output/offline-production-new-backup.json`, `offline-production-guard-storage.json`, `offline-production-final-comparison.json`, `offline-ranking-verification.json`, `offline-operating-csv.json` 및 해당 공개 실행 보고서다. 실제 사용자 CSV·백업·UUID 목록은 Git에 포함하지 않는다.
 
 ## 복구·한계와 문서
 
@@ -128,7 +145,7 @@ python -B tools/analyze_play_csv.py --players output/analytics-input/players.csv
 
 백업은 기존 04:00 KST·보관/공간·무결성 정책을 유지한다. DB dump는 새 객체도 포함하는 구조지만 `--no-owner --no-privileges` 복원은 소유권/GRANT를 자동 재현하지 않는다. 승인 DDL·소유자·뷰 SELECT도 복구 절차에 포함해야 한다. 같은 디스크의 백업만으로 서버 전체 손실을 복구할 수는 없다. 새 수집량만큼 디스크/백업 증가는 남으며 실제 비용 hard cap을 보장하지 않는다.
 
-현재 변경 범위는 서버·추가 DDL/테스트, 웹 수집 메타데이터·검사, 릴리스/호환 검사, 분석 쿼리·CSV 도구, 배포/브라우저 검증 도구와 관련 README·구조·학습·프롬프트다. 최종 수정 파일 목록은 완료 시 Git diff에서 확정한다. 비밀번호·SSH 키·환경 파일·실제 CSV·운영 백업·QA 프로필·개인 증거는 Git에서 제외한다.
+현재 변경 범위는 서버·추가 DDL/테스트, 웹 수집 메타데이터·검사, 릴리스/호환 검사, 분석 쿼리·CSV 도구, 배포/브라우저 검증 도구와 관련 README·구조·학습·프롬프트다. 기능 기준점 `6ab40e4` 이후의 수정 파일 49개는 아래 목록과 Git diff에서 확인한다. 최종 문서 후속 반영도 이 파일 범위 안이다. 비밀번호·SSH 키·환경 파일·실제 CSV·운영 백업·QA 프로필·개인 증거는 Git에서 제외한다.
 
 ## 수정 파일 목록
 

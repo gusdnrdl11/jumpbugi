@@ -2,7 +2,7 @@
 
 ## 2026-12-04 승인된 오프라인 분석 수집
 
-사용자는 별도 분석 테이블 구현·검증 후 신규 객체·뷰 SELECT·필요한 백엔드 재시작과 공식 웹 배포를 승인했습니다. 소스의 웹/API는 `0.2.0`, 게임 기록 계약은 `0.1.0`, 웹 태그는 `20261203-offline-analysis-1`입니다. 로컬 실제 DB·브라우저·독립 복원은 검증했고 이 절 갱신 시점의 운영 반영은 대기 중입니다. 실제 운영 결과·커밋·배포·미확인은 [최종 보고서](../../docs/OFFLINE_ANALYTICS_RELEASE_2026-12-04.md)를 따릅니다.
+사용자는 별도 분석 테이블 구현·검증 후 신규 객체·뷰 SELECT·필요한 백엔드 재시작과 공식 웹 배포를 승인했습니다. 웹/API `0.2.0`·게임 기록 계약 `0.1.0`·웹 태그 `20261203-offline-analysis-1`을 운영 반영했고 기능 커밋 `282b08d`의 공식 배포·실제 수집 45판·SQL/CSV·새 데이터 포함 managed backup/독립 복원이 PASS입니다. 기존 행·역할/ACL·보호 설정 26경로를 보존했고 허용된 `jumpbugi`만 재시작했습니다. 기술 GO·미확인·문서 후속 커밋/manifest 기준은 [최종 보고서](../../docs/OFFLINE_ANALYTICS_RELEASE_2026-12-04.md)를 따릅니다.
 
 `offline_analytics_migration.sql`은 기존 DB `jumpbugi/public`과 네 기존 테이블의 소유자·새 객체 부재·역할을 확인하고 짧은 잠금/문장 제한 안에서 `run_ingest_registry`·`offline_analysis_runs`·`play_analysis`만 추가합니다. 기존 행·UUID·컬럼·계정 설정·PUBLIC ACL을 변경하지 않고 `jumpbugi_analytics_ro`에는 새 뷰 SELECT만 추가합니다. 계정 생성 `analytics_readonly.sql`은 이미 적용됐으므로 다시 실행하지 않습니다. 새 객체가 이미 있으면 무조건 재실행하지 않고 실제 정의·이력을 대조합니다.
 

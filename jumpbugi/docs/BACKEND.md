@@ -6,7 +6,7 @@
 
 04:14 KST 새 운영 백업·독립 복원과 복원 clone의 추가 DDL 시험 후 **04:20 KST** 운영 신규 테이블/뷰·뷰 SELECT·백엔드 `0.2.0`을 반영했다. 기존 행·역할/ACL·보호 설정 26경로·Nginx/PG/SSH PID를 보존했고 `jumpbugi`만 재시작했다. 적용 직후 기존 정상 서비스 1판 증가를 포함해 36 UUID·178판이며 새 registry/분석 테이블은 각 0행, 뷰는 178 legacy행이었다. 운영 조회 역할의 뷰 SELECT·금지 9개 42501 검사도 PASS다.
 
-공식 웹 Commit·Push·배포와 새 공개 플레이 저장은 아직 진행 전이다. [최종 보고서](OFFLINE_ANALYTICS_RELEASE_2026-12-04.md)의 단계별 PASS·미확인과 실제 소스/배포 SHA를 따른다. 아래 12/03 설계 전용/미지원 표현은 당시 상태로 보존한다.
+기능 커밋 `282b08d`를 두 main에 Push했고 공식 [Actions 47186090947](https://github.com/gusdnrdl11/jumpbugi/actions/runs/47186090947)가 성공했다. 04:34~04:37 KST 공개 3환경에서 QA 6 UUID·검증 24판/분석 21판을 원본·시각·중복·A/B·재접속·랭킹 제외까지 SQL 대조했다. 운영 조회 역할의 실제 세 CSV/Pandas, 새 분석 21행/registry 48행을 포함한 managed backup/독립 복원도 PASS다. 기존 행·26보호 경로와 상위 5개는 유지됐으며 기술 GO다. [최종 보고서](OFFLINE_ANALYTICS_RELEASE_2026-12-04.md)의 기기/GUI 미확인과 최신 Git/manifest를 따르고 아래 12/03 설계 전용/미지원 표현은 당시 상태로 보존한다.
 
 ## 2026-12-03 오프라인 실제 DB 검증·분석 수집 설계
 

@@ -1,6 +1,6 @@
 # FastAPI·PostgreSQL 서버
 
-**2026-12-04 로컬 구현 기준:** API/Web `0.2.0`·게임 기록 계약 `0.1.0`·웹 태그 `20261203-offline-analysis-1`입니다. 새 분석 테이블·수집 경로 registry·통합 조회 뷰를 구현했고 실제 로컬 DB·브라우저·독립 복원은 검증했습니다. 운영 적용·최종 배포는 이 안내 갱신 시점에 대기 중이며 [최종 보고서](../docs/OFFLINE_ANALYTICS_RELEASE_2026-12-04.md)의 실행 결과를 따릅니다. 아래 과거 배포 이력과 구분합니다.
+**2026-12-04 운영 반영 완료:** API/Web `0.2.0`·게임 기록 계약 `0.1.0`·웹 태그 `20261203-offline-analysis-1`입니다. 새 분석 테이블·registry·조회 뷰와 승인된 뷰 SELECT를 적용했고 기능 커밋 `282b08d`의 공식 배포·공개 수집 45판·실제 SQL/CSV·새 데이터 포함 백업/독립 복원이 PASS입니다. 기존 행·역할/ACL·보호 정책을 보존했습니다. [최종 보고서](../docs/OFFLINE_ANALYTICS_RELEASE_2026-12-04.md)의 기술 GO·미확인과 최신 Git/manifest를 따릅니다. 아래 과거 배포 이력과 구분합니다.
 
 **2026-12-02 현재 배포:** 웹 `20261202-identity-1`·커밋 `d0902ce`의 [공식 Actions](https://github.com/gusdnrdl11/jumpbugi/actions/runs/46903478524)가 성공했고 공개 13파일과 commit manifest를 대조했습니다. 이전 오디오판도 `97fd862`에서 공개 반영을 확인했습니다. 웹 식별 변경에 서버 구현·스키마 변경은 필요하지 않았습니다. 실제 적용·검증 범위는 [식별 개선 보고서](../docs/IDENTITY_CHANGE_2026-12-02.md)를 따릅니다.
 
@@ -20,7 +20,7 @@
 
 SSH 터널·PostgreSQL SSL 협상과 종료를 확인했고 사용자도 DBeaver 운영 연결 이름 변경·조회 성공을 확인했습니다. 실제 읽기 전용 CSV 36/177행과 Pandas 분석이 통과했고 GUI CSV Export도 사용자가 완료를 확인했습니다. [입력값·승인 SQL·권한·CSV/Pandas/Power BI 절차](../docs/DBEAVER_ANALYTICS_2026-12-02.md)를 따릅니다. 원시 CSV·비밀번호·키는 Git에 넣지 않습니다.
 
-승인된 새 권한 범위는 기존 `players`·`runs` SELECT를 유지하면서 `play_analysis` 뷰 SELECT만 추가하는 것입니다. raw `offline_analysis_runs`·`run_ingest_registry`·자격 테이블과 쓰기 권한을 주지 않습니다. 신규 계정을 다시 생성하거나 기존 PUBLIC TEMP 예외·역할 제한을 바꾸지 않습니다. 운영 GRANT·실제 역할 검증의 완료 여부는 최종 보고서에 기록합니다.
+승인된 새 권한은 기존 `players`·`runs` SELECT를 유지하면서 `play_analysis` 뷰 SELECT만 추가해 운영 적용했습니다. raw `offline_analysis_runs`·`run_ingest_registry`·자격 테이블과 쓰기 권한을 주지 않습니다. 신규 계정을 다시 생성하거나 기존 PUBLIC TEMP 예외·역할 제한을 바꾸지 않았습니다. 실제 역할의 뷰 SELECT·금지 9개 SQLSTATE 42501 거부와 실제 운영 세 CSV/Pandas가 PASS이며 사용자 GUI Export는 미확인입니다.
 
 기존 `players.csv`·`runs.csv` 계약은 그대로이며 검증 종류를 포함한 결과를 별도 `play_analysis.csv`로 내보냅니다. 같은 스냅샷의 세 CSV를 준비했다면 프로젝트 루트에서 다음처럼 분석합니다. CSV는 자동 동기화되지 않습니다.
 
