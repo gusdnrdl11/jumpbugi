@@ -1,8 +1,16 @@
 # FastAPI·PostgreSQL 개발·운영 기록
 
-## 2026-12-02 사용자 식별 개선 후보
+## 2026-12-02 사용자 식별 개선 공개 반영
 
-웹은 닉네임 변경 시 새 UUID를 등록하고 기존 UUID·이름·기록·자격을 유지한다. 브라우저 ID는 로컬에만 추가한다. 서버 구현·스키마·랭킹 SQL·검증 기준 변경은 없다. 기존 로컬 PostgreSQL의 격리 테스트에서 **28개 PASS**로 A/B 분리·기존 행 보존·동명 UUID 분리·시작 미확인 거절을 확인했다. 웹/PC·모바일 모사와 Git·배포 상태는 [식별 개선 보고서](IDENTITY_CHANGE_2026-12-02.md)를 따른다. 아래 같은 UUID 이름 변경 검증은 서버 API의 기존 기능·과거 웹 정책 기록이며 새 웹 전환과 구분한다.
+웹은 닉네임 변경 시 새 UUID를 등록하고 기존 UUID·이름·기록·자격을 유지한다. 브라우저 ID는 로컬에만 두고 서버로 전송하지 않는다. `BrowserServerSync`가 UUID별 기존 `LocalServerSync`를 재사용한다. 서버 구현·스키마·랭킹 SQL·검증 기준 변경은 없다. 로컬 PostgreSQL 격리 테스트 **28개 PASS**와 웹 **114개 PASS** 등은 [식별 개선 보고서](IDENTITY_CHANGE_2026-12-02.md)를 따른다. 공개 릴리스는 `20261202-identity-1`, 커밋은 `d0902ce`다. [공식 Actions](https://github.com/gusdnrdl11/jumpbugi/actions/runs/46903478524) 성공과 23:32 KST 공개 13파일·commit manifest 일치를 확인했다. 이전 오디오판은 `97fd862`에서 공개 반영을 확인했다. 아래 같은 UUID 이름 변경 검증은 서버 API의 기존 기능·과거 웹 정책 기록이며 새 웹 전환과 구분한다.
+
+## 2026-12-02 DBeaver 읽기 전용 분석 환경
+
+기존 DBeaver 연결은 SSH 없이 `127.0.0.1:55432`의 `jumpbugi_local`·PostgreSQL 18.7이다. 운영 DB는 Oracle 내부 `127.0.0.1:5432`의 `jumpbugi`·16.15이며 기존 FastAPI 계정 `jumpbugi`를 유지한다. 기존 연결은 덮어쓰지 않고 별도 `Jumpbugi-Oracle-ReadOnly`를 구성한다.
+
+실제 SQL과 PUBLIC TEMP 예외를 승인받은 뒤 `jumpbugi_analytics_ro`를 생성했다. 사용자가 직접 비밀번호를 설정했고 실제 LOGIN=true를 확인했다. 12/03 운영 조회 역할의 SELECT는 36 UUID·177플레이·최고 3,398점을 반환했으며 INSERT·UPDATE·DELETE와 인증 조회 EXPLAIN은 42501로 거부됐다. DB·스키마·테이블 소유권과 역할 멤버십은 0이다. SSH 터널과 종료를 확인했고 사용자가 DBeaver 이름 변경·조회 성공을 확인했다. CSV GUI Export도 사용자 완료 확인을 받았고 실제 SSH 읽기 전용 CSV/Pandas 분석 역시 완료했다.
+
+운영 행 쓰기·서비스 재시작·방화벽/SSH/백업/과금 정책 변경은 하지 않았다. 계정 권한·사용자 직접 설정·조회 SQL과 CSV → Pandas → Power BI 절차는 [분석 환경 관리본](DBEAVER_ANALYTICS_2026-12-02.md)을 따른다. CSV는 추출 시점 사본이며 자동 동기화되지 않는다. DB에 브라우저 ID가 없으므로 유입·재방문은 실제 사람이 아닌 랭킹 UUID 기준이다.
 
 최종 배포 상태와 PASS·FAIL·미검증 항목은 [학습용 베타 배포 관리본](BETA_RELEASE.md)에서 확인한다. 운영 절차는 [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md), 비용 확인 범위는 [COST_SECURITY](COST_SECURITY.md)에 둔다.
 
@@ -143,35 +151,35 @@ Chrome과 Edge에서 **동일한** `http://127.0.0.1:8000/?server=1`을 연다. 
 | [main.py](../server/main.py) | `create_app`, 입력 검증·API·요청별 DB 트랜잭션, 로컬 정적 제공, 공개 모드의 CORS·소유권·요청 제한·시간 검사 |
 | [schema.sql](../server/schema.sql) | players·runs와 공개 모드의 player_credentials·run_starts, 제약·인덱스의 비파괴적 생성 |
 | [local.py](../server/local.py) | 로컬 바이너리 준비, DB 생명주기, 비밀 연결정보 주입, 실행·검사·저장 요약 |
-| [api.js](../web/src/api.js) | `serverConfiguration/isLocalServerMode`, `LocalServerSync`, 모드별 대기열·자격·시작 요청·재시도·공동 랭킹 |
+| [api.js](../web/src/api.js) | 출처 판별·`BrowserServerSync` 사용자 선택과 UUID별 기존 `LocalServerSync`의 대기열·자격·시작·재시도·공동 랭킹 |
 | [app.js](../web/src/app.js) | 기존 `finishRun()` 로컬 저장 후 비동기 전송, 상태·기록판 표시 |
-| [storage.js](../web/src/storage.js) | `PlayerStore.setNickname()`의 현재 이름 검증·보관, 기존 UUID·결과·브라우저 최고 기록 유지 |
+| [storage.js](../web/src/storage.js) | 브라우저 ID·사용자 목록 보존, `setNickname()`의 새 랭킹 UUID 생성, 현재 UUID별 결과·최고 기록 |
 | [API 테스트](../server/tests/test_api.py) | 별도 임시 스키마에서 실제 PostgreSQL 통합 검사 |
-| [브라우저 검증](../tools/verify_local_backend.mjs) | 실제 Chrome·Edge의 격리 프로필, 자연 게임오버, 저장/재접속/중복 검사 |
+| [브라우저 결합 검증](../tools/verify_cloud_backend.mjs) | 기본 후보 모드의 실제 Chrome·Edge·모바일 모사와 격리 로컬 API/DB, A/B 자연 플레이·저장·재접속 |
 
 `finishRun()` → 기존 `PlayerStore.recordRun()` → 신규 결과 대기열 영속화 → 사용자 등록 → 결과 제출 → 커밋 응답 확인 → 대기열 제거 → 공동 랭킹 조회 순서다. 게임 루프는 네트워크 응답을 기다리지 않는다. 응답 유실 시 같은 `run_id`와 원래 payload를 다시 보내며, 서버가 이미 저장했다면 200을 반환한다. 서버 목록이 아직 없으면 로컬 순위를 대신 표시하지 않고 스켈레톤/실패 안내를 제공한다. 저장소가 차단된 경우 전송 대기열은 해당 접속 메모리까지만 유지된다.
 
-2026-12-01 후보의 연결 복구·재접속·backoff 자동 재시도, 50개 활성 상한과 거부 원본 보존, `.status` 메타데이터·ACK 비교·간결한 화면은 [OFFLINE_SYNC](OFFLINE_SYNC.md)를 따른다. 서버 시작 행이 없는 완료 판에 시작 증거를 새로 만들지 않으며 서버 검증·스키마는 바꾸지 않았다. 후보의 격리 검사와 기존 공개 API의 실제 SQL 검사를 구분한다.
+연결 복구·재접속·backoff 자동 재시도, 사용자·모드별 활성 50개 상한과 거부 원본 보존, `.status`·ACK 비교는 기존 구현을 재사용한다. 로컬 결과도 UUID별 최고 기록 포함 최대 50개를 보관하며 새 사용자 때문에 다른 UUID의 결과를 지우지 않는다. 서버 시작 행이 없는 완료 판에 시작 증거를 새로 만들지 않으며 해당 UUID의 브라우저에 보존한다. [OFFLINE_SYNC](OFFLINE_SYNC.md)의 날짜별 격리 검사와 실제 공개 API 검사를 구분한다.
 
 ### 닉네임과 기록의 이름
 
 | 접속 모드 | 기록판의 행 | 닉네임 표시 |
 | --- | --- | --- |
-| 일반 정적 웹·loopback의 `/` | 해당 브라우저의 플레이 결과 상위 5개. 같은 UUID의 여러 판이 포함될 수 있음 | 현재 UUID의 행은 모두 현재 identity 이름, 다른 UUID의 행은 해당 결과에 저장된 이름 |
+| 일반 정적 웹·loopback의 `/` | 현재 랭킹 UUID의 플레이 결과 상위 5개. 같은 UUID의 여러 판이 포함될 수 있음 | 현재 사용자의 이름. 이전 UUID의 결과는 보존하지만 현재 목록에 섞지 않음 |
 | loopback `?server=1`의 서버 조회 성공 | PostgreSQL의 사용자별 최고 결과 한 행씩 | `players.nickname`의 현재 이름 |
 | 개인 Pages의 공개 모드에서 조회 성공 | Oracle API의 사용자별 최고 결과 한 행씩. 실제 공개 연동 검증 상태는 [BETA_RELEASE](BETA_RELEASE.md) 참조 | `players.nickname`의 현재 이름 |
 
-시간·점수가 다른 내 기록 여러 행의 이름이 닉네임 변경 때 함께 바뀌는 것은 정적 모드의 기존 표시 규칙이다. 저장된 `results.nickname`과 `runs.nickname`을 일괄 수정하는 동작이 아니며 UUID·점수·생존시간·플레이 당시 이름은 유지한다. 쿼리 없는 `http://127.0.0.1:8000/`는 FastAPI가 파일을 제공하더라도 API 연동을 켜지 않는다. 포트·브라우저·호스트가 달라지면 localStorage도 별도이므로 다른 주소의 검사 결과로 현재 탭의 데이터를 확인했다고 판단하지 않는다.
+다른 닉네임 저장은 새 랭킹 UUID로의 전환이다. 이전 사용자의 `results.nickname`·`runs.nickname`·UUID·점수·생존시간을 바꾸거나 새 최고값으로 승계하지 않는다. 쿼리 없는 `http://127.0.0.1:8000/`는 FastAPI가 파일을 제공하더라도 API 연동을 켜지 않는다. 포트·브라우저·호스트가 다르면 localStorage도 별도이므로 다른 주소의 검사로 현재 탭 데이터를 확인했다고 판단하지 않는다.
 
 2026-11-28에 정적 랭킹도 사용자별 한 행으로 묶는 대안을 임시 구현·검증했으나, 기존 웹 배포판과 동일하면 유지한다는 후속 요청에 따라 관련 소스·테스트 4개를 `f2fa6d4`로 모두 원복했다. 현재 코드에는 그 집계 변경이 없다. 재작업·검증 결과의 적용 범위는 [CHANGELOG](CHANGELOG.md#2026-11-28)와 [WEB_REVIEW](WEB_REVIEW.md)에 구분한다.
 
-닉네임 설정은 현재 브라우저 ID의 표시 이름만 바꾼다. 현재 이름은 앞뒤 공백 정리 후 Unicode 코드 포인트 **2~12자**이며, 원문에 제어·서식·서로게이트·줄 구분 문자(`Cc/Cf/Cs/Zl/Zp`)가 있으면 거절한다. 한글·영문·숫자 외에도 표시 가능한 공백·기호·이모지를 허용하며, 동일한 닉네임을 사용하는 서로 다른 UUID를 합치지 않는다.
+닉네임 설정은 다른 이름이면 새 identity 객체·랭킹 UUID를 만들고 개인 최고값을 0부터 집계한다. 로컬 브라우저 ID와 기존 UUID·이름·기록·자격은 유지한다. 현재 이름을 공백 정리 후 그대로 저장하면 전환하지 않으며 과거 이름을 다시 사용하면 새 UUID다. 이름은 기존처럼 Unicode 코드 포인트 **2~12자**이며 제어·서식·서로게이트·줄 구분 문자(`Cc/Cf/Cs/Zl/Zp`)를 거부한다. 같은 닉네임의 다른 UUID를 합치지 않는다.
 
 시작 대기·게임오버에서 변경 버튼을 누르면 기존 입력란에 포커스와 전체 선택을 제공한다. 일반 Enter·저장 버튼은 저장하고 Esc·취소 버튼은 변경을 버린다. 로딩·인트로·시작 전환·플레이·일시정지 중에는 변경 버튼과 입력·저장·취소를 비활성화하고 폼을 닫는다. 편집 중 키 입력은 게임 시작·점프로 전달하지 않으며 한글 조합 중 Enter도 저장으로 처리하지 않는다. PC 키보드와 모바일 터치 이벤트를 지원한다.
 
 2~12자는 새 설정·`PlayerInput` 등록 규칙이다. 기존 데이터 호환을 위해 DB의 `players.nickname`은 `char_length(btrim(nickname))`의 1~40 범위, 브라우저 `validIdentity` 읽기는 기존 `nickname.length <= 40` 조건을 유지한다. 과거 이름이 새 편집 제한보다 길다는 이유로 UUID나 기록을 새로 만들지 않는다.
 
-로컬에서는 기존 identity의 `nickname`만 저장하고 UUID·과거 결과·브라우저 최고점수를 바꾸지 않는다. 서버 모드에서는 최신 identity로 `POST /api/players`를 보낸 뒤 공동 기록을 다시 조회한다. 이름 변경 중 등록 응답이 늦게 와도 이전 이름을 로컬 현재값으로 되돌리지 않는다. 개인 최고점수 표시는 이 브라우저에 보관한 값이며 서버 공동 기록 전체의 최고값이 아니다. 저장소를 사용할 수 없을 때만 이번 접속 동안의 보관 한계를 안내한다.
+`BrowserServerSync.syncIdentity(newIdentity)`가 새 UUID의 전송기를 선택하고 등록을 마친 뒤 그 사용자의 결과를 전송한다. 이전 사용자의 전송기는 원래 UUID·이름·자격으로 대기 원본을 처리한다. 늦은 이전 사용자의 랭킹 응답이 새 저장 후의 목록을 덮지 않도록 요청 순서도 구분한다. **현재 사용자 최고**는 현재 UUID의 브라우저 기록이며 서버 전체 최고값이 아니다. 저장소를 사용할 수 없을 때만 접속 동안의 보관 한계를 안내한다.
 
 `players.nickname`은 현재 이름이고 `runs.nickname`은 제출 당시의 이름이다. `RunInput`의 과거 이름은 기존 **1~40자** 범위를 유지해 이전 대기 결과를 받을 수 있다. 클라이언트는 같은 run_id와 원래 payload를 재전송하고, 서버는 원시 JSON 바이트가 아니라 `RunInput.model_dump()`로 검증·정규화한 필드값을 기존 DB 행과 비교한다. `POST /api/runs`는 현재 사용자 이름을 갱신하지 않는다. 공동 랭킹은 최고 결과를 선택한 뒤 `players`를 조인해 현재 이름을 표시하고, 사용자 결과 조회는 과거 이름을 반환한다. 닉네임 변경 때문에 기존 기록을 일괄 변환하지 않는다.
 

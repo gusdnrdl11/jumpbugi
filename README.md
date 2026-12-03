@@ -55,3 +55,7 @@ python -B jumpbugi/web/serve.py
 공식 웹은 Oracle FastAPI `https://140.83.82.104`에 연결하고 PostgreSQL에 매 판 결과를 저장합니다. 공동 랭킹은 DB의 사용자별 최고 기록을 조회합니다. 일반 로컬 정적 웹은 브라우저에만 저장하고, 로컬 DB 개발은 [BACKEND](jumpbugi/docs/BACKEND.md)의 `http://127.0.0.1:8000/?server=1`을 사용합니다. 계정 로그인·게임 재연산 검증은 미구현입니다.
 
 웹 릴리스는 [release.json](jumpbugi/web/release.json), 오프라인 데스크톱 버전은 [desktop_prototype](jumpbugi/desktop_prototype/__init__.py)의 `__version__`으로 별도 관리합니다. 기록의 `game_version`과 FastAPI 버전은 API 호환 계약이며 정적 웹 배포 번호와 다릅니다. 변경 시 이전 미전송 기록을 보존하고 서버 호환성을 먼저 확인합니다. 실제 서버는 별도 설치 경로를 사용하므로 GitHub push만으로 백엔드가 갱신되지 않습니다. [배포 점검 보고서](jumpbugi/docs/DEPLOYMENT_AUDIT_2026-12-02.md)에 현재 검증 범위를 기록합니다.
+
+## 운영 DB 조회·분석
+
+기존 로컬 DBeaver 연결은 `127.0.0.1:55432/jumpbugi_local`로 유지합니다. 별도 운영 연결은 SSH 22를 경유해 서버 내부 `127.0.0.1:5432/jumpbugi`에 조회 전용 계정으로 접속합니다. [DBeaver·CSV·Pandas·Power BI 안내](jumpbugi/docs/DBEAVER_ANALYTICS_2026-12-02.md)에 실제 승인·검증·사용자 GUI 확인 상태를 정리했습니다. CSV는 추출 시점 사본이고 자동 동기화되지 않으며 원시 자료·분석 산출물은 Git 제외 폴더에 보관합니다.

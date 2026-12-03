@@ -1,6 +1,6 @@
 # 점프부기 현재 구조
 
-**2026-12-02 검토 대기 소스:** 브라우저 ID는 유지하고 닉네임 변경 시 새 랭킹 UUID를 생성합니다. 이전 UUID·기록·자격을 보존하며 `BrowserServerSync`가 기존 `LocalServerSync`를 사용자별로 재사용합니다. 공개 배포는 아직 이전 오디오판이며 새 소스의 검사·미반영 상태는 [사용자 식별 개선](IDENTITY_CHANGE_2026-12-02.md)을 따릅니다.
+**2026-12-03 관리 기준:** 현재 공개 웹은 `20261202-identity-1`·`d0902ce`다. 브라우저 ID는 유지하고 닉네임 변경 시 새 UUID를 만든다. 이전 기록·자격을 보존하며 기존 전송기를 UUID별로 재사용한다. [식별 배포 기록](IDENTITY_CHANGE_2026-12-02.md), [읽기 전용 DB 분석 경로](DBEAVER_ANALYTICS_2026-12-02.md)를 따른다.
 
 ## 전체 시스템과 문서 범위
 
@@ -528,7 +528,7 @@ sequenceDiagram
 
 [상위 배포 워크플로](../../.github/workflows/deploy.yml)는 공식 `gusdnrdl11/jumpbugi/main`의 웹·API 호환 검사 관련 변경 또는 수동 실행에서 기존 `./jumpbugi/web`을 업로드합니다. 튜터링 Pages와 배포 워크플로는 꺼져 있고 저장소 조건도 적용합니다. 공개 배포와 소스 동기화는 구분하며 [12월 2일 배포 점검](DEPLOYMENT_AUDIT_2026-12-02.md)을 따릅니다.
 
-공개 확인본은 **`20261201-audio-1`**이며 배포 commit은 `97fd862`입니다. 웹·음원·release 13파일과 commit manifest가 일치했습니다. 현재 후보 **`20261202-identity-1`**은 공개 미반영입니다. HTML의 CSS·app과 app의 storage/API/audio 모듈 캐시 태그를 함께 갱신합니다. 이전 오프라인 전송 검증은 [당시 기록](OFFLINE_SYNC.md)으로 보존합니다.
+공개 확인본은 **`20261202-identity-1`**, 배포 commit은 `d0902ce`다. 공식 Pages의 13파일·commit manifest 일치를 확인했다. HTML과 storage/API/audio 모듈 캐시 태그를 함께 관리한다. 이전 오디오·오프라인 검증은 각 날짜의 기록으로 보존한다.
 
 `docs/`·`server/`·Pygame 소스는 업로드 경로 밖입니다. 소스 문서의 상대 링크가 저장소에서 유효해도 Pages에 대상이 함께 배포된다는 뜻은 아닙니다. `serverConfiguration()`은 loopback `?server=1` 또는 정확한 개인 Pages 출처·`/jumpbugi/` 경로를 판별합니다. 후자는 별도 Oracle HTTPS API를 호출하며 Pages가 Python·DB를 실행하는 구조가 아닙니다. CORS의 Origin은 경로를 포함하지 않는 `https://gusdnrdl11.github.io` 하나입니다. 배포 경로·워크플로·웹 자산은 유지합니다.
 

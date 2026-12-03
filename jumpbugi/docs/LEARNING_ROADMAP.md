@@ -130,3 +130,7 @@ AI가 도운 범위 / 내가 설명·재작성한 범위:
 ```
 
 재현·설명·직접 제작 능력이 늘었다면 진도다. 실제 완료·검사는 [CHANGELOG](CHANGELOG.md), 웹 기초는 [WEB_STUDY](WEB_STUDY.md), AI의 계약·평가·자료는 [GAME_AI_STUDY](GAME_AI_STUDY.md)에서 확인한다.
+
+## 선택 경로: 운영 기록을 CSV로 분석하기
+
+기존 Python → 작은 Pygame → NPC 학습 순서는 유지합니다. 운영 기록을 볼 필요가 있을 때만 [읽기 전용 DBeaver·CSV·Pandas·Power BI 경로](DBEAVER_ANALYTICS_2026-12-02.md)를 선택합니다. 랭킹 UUID를 실제 사람 수로 해석하지 않고 수신 시각·KST·추출 범위를 확인하는 연습입니다. CSV는 수동 스냅샷이며 현재 데이터만으로 프레임별 시연·AI 학습 입력을 복원할 수 없습니다.

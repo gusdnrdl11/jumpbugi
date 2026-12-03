@@ -1,5 +1,9 @@
 # Oracle Cloud 배포·보안 점검 및 운영 기록
 
+## 2026-12-03 조회 전용 분석 환경
+
+공식 웹 `d0902ce` 배포 후 기존 서버·FastAPI 계정·5432 loopback 바인딩을 유지한 채 승인된 `jumpbugi_analytics_ro`를 추가했다. `players`·`runs` SELECT만 부여하고 기존 PUBLIC TEMP 예외를 명시적으로 승인받았다. 비밀번호는 사용자가 직접 설정했고 LOGIN 상태를 확인했다. 운영 행·방화벽·SSH·백업·과금 설정은 변경하지 않았다. [실제 권한·SSH·CSV 검증과 GUI 미확인](DBEAVER_ANALYTICS_2026-12-02.md)을 따른다.
+
 ## 2026-12-02 공식 배포 경계
 
 서비스 배포 대상은 `gusdnrdl11/jumpbugi/main`의 웹이다. 튜터링 저장소·오프라인 데스크톱은 서비스 배포 대상에서 제외한다. 실제 Oracle 실행 경로의 `server/main.py`·`schema.sql`이 현재 소스와 일치하고 공식 Pages의 실제 신규 3판 저장·랭킹·SQL 대조가 통과해 백엔드를 재설치하지 않았다. 웹 정적 배포 번호와 기록/API 호환 버전은 분리한다. API 계약 변경 시 기존 대기 기록과 호환되는 서버를 먼저 적용한 뒤 웹을 배포한다. [현재 원인·검증·배포 정책](DEPLOYMENT_AUDIT_2026-12-02.md)을 따른다. 아래 날짜별 결과는 과거 기록이다.

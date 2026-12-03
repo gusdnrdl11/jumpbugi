@@ -124,3 +124,7 @@ sudo /usr/bin/python3 /usr/local/libexec/jumpbugi/database_backup.py verify /var
 같은 디스크의 백업만으로 인스턴스·디스크 전체 손실을 복구할 수 없으므로 별도 유료 자원을 만들지 않고 운영자 PC 등으로 암호화·접근 제한해 반출하는 절차가 추가로 필요하다. 정기적으로 선택한 파일의 독립 복원을 다시 확인한다. 역할·권한 등 클러스터 전역 구성은 앱 dump에 포함되지 않으므로 운영 복구 문서에 별도로 기록하며 실제 자격 증명은 문서에 넣지 않는다.
 
 근거 문서: [Nginx 요청 제한](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html), [Nginx 본문 제한](https://nginx.org/en/docs/http/ngx_http_core_module.html#client_max_body_size), [Ubuntu 24.04 vnStat](https://manpages.ubuntu.com/manpages/noble/man1/vnstat.1.html), [systemd 조건](https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html#ConditionPathExists=), [PostgreSQL 16 pg_dump](https://www.postgresql.org/docs/16/app-pgdump.html), [PostgreSQL 16 pg_restore](https://www.postgresql.org/docs/16/app-pgrestore.html).
+
+## 조회 전용 분석 계정·CSV 검증
+
+2026-12-02 사용자 승인 후 `analytics_readonly.sql`의 신규 역할만 생성했습니다. 이미 적용했으므로 파일을 무조건 다시 실행하지 않습니다. 기존 PUBLIC TEMP 예외는 별도 승인 범위입니다. `analytics_queries.sql`은 두 허용 테이블의 SELECT와 UTC ISO 형식 CSV 내보내기 예제입니다. `tools/verify_analytics_role.py`는 권한·소유권과 EXPLAIN 거부를 검사하며 비밀번호·행을 출력하지 않습니다. [최신 입력값·완료/미확인·증거](../../docs/DBEAVER_ANALYTICS_2026-12-02.md)를 따릅니다. PostgreSQL·방화벽·서비스 설정은 변경하지 않습니다.

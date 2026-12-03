@@ -1,10 +1,12 @@
 # 점프부기 웹 버전 스터디 — 코드에서 전체 구조까지
 
-**2026-12-01 현재 소스 대조:** 웹 게임 버전은 `0.1.0`, 소스 캐시 태그는 **`20261201-audio-1`**입니다. 오디오를 포함해 Node **106개**·Chrome/Edge PC와 모바일 터치 모사 **27묶음 PASS**입니다. 실제 MP3 재생·효과음 디코딩을 확인했으며 실물 청취·이 버전의 Push/공개 배포는 아직 미확인입니다. 최신 공개 확인본은 오프라인 v2 `20261201-offline-2`이며 당시 두 main·Pages 반영과 7파일 일치·랭킹 GET 200을 확인했습니다. [검사 범위](WEB_REVIEW.md), [오프라인 이력](OFFLINE_SYNC.md), [변경 기록](CHANGELOG.md)을 구분합니다.
+**2026-12-02 현재 소스·배포 대조:** 기록/API 버전은 `0.1.0`, 공개 웹 릴리스는 **`20261202-identity-1`**입니다. 커밋 `d0902ce`의 [공식 Actions](https://github.com/gusdnrdl11/jumpbugi/actions/runs/46903478524)가 성공했고 공개 13파일과 commit manifest 일치를 확인했습니다. 브라우저 ID와 랭킹 UUID를 분리하며 닉네임 변경은 새 사용자로 시작합니다. Node **114개**·로컬 PostgreSQL/API **28개**·격리 오프라인 브라우저 **24묶음** 등은 [식별 개선 검사](IDENTITY_CHANGE_2026-12-02.md)의 범위를 따릅니다. 이전 오디오판 `20261201-audio-1`도 `97fd862`에서 공개 반영을 확인했으며, 당시 음원 검사와 실물 청취의 경계는 [WEB_REVIEW](WEB_REVIEW.md)에 보존합니다.
 
 이 문서는 JavaScript와 웹 게임이 처음인 사람을 위한 한 권의 학습 자료입니다. 먼저 게임을 실행하고, 파일 세 개의 역할을 이해한 다음, Space 한 번이 점프로 바뀌는 과정을 따라갑니다. 처음부터 모든 수식을 외울 필요는 없습니다.
 
 학습 순서·완료 기준은 [LEARNING_ROADMAP](LEARNING_ROADMAP.md), 시스템 관계는 [ARCHITECTURE](ARCHITECTURE.md), 날짜별 검증은 [WEB_REVIEW](WEB_REVIEW.md)를 봅니다. FastAPI·PostgreSQL은 로컬 모드와 공식 Pages의 Oracle 공개 모드에 적용됐습니다. 사용자 계정 인증·게임 재연산에 의한 완전한 점수 검증은 미구현입니다. 실행은 [BACKEND](BACKEND.md), 운영·자동 백업은 [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md)를 따릅니다.
+
+운영 분석은 [DBeaver → CSV → Pandas → Power BI 안내](DBEAVER_ANALYTICS_2026-12-02.md)를 선택해서 봅니다. Python 기초 → 작은 Pygame → 규칙 NPC의 순서는 유지합니다. 조회 계정 LOGIN·사용자 GUI 조회 성공, 실제 CSV/Pandas와 합성 테스트 7개를 확인했습니다. CSV는 자동 동기화되지 않으며 GUI CSV Export는 사용자 완료 확인을 받았고 Power BI 실제 화면 확인은 선택 후속 범위입니다. 기본 Python의 pandas 3.1.0을 사용합니다.
 
 ## 기초 학습자가 이번 겨울방학에 읽을 범위
 
@@ -183,7 +185,7 @@ pygame/
 
 첫 줄은 CSS, 둘째 줄은 JavaScript 시작 파일을 불러옵니다. `type="module"`이므로 app.js에서 import를 쓸 수 있습니다. `?v=...`는 이 소스 파일의 캐시 구분값이지 게임 물리 버전이나 API 주소 선택값이 아닙니다. 변경된 api.js·audio.js import에도 같은 값이 붙어 있습니다. 소스의 오디오 태그가 공개 환경에 반영됐는지는 별도의 배포 확인 결과로 판단합니다.
 
-모듈에서 PlayerStore·LocalServerSync·GameAudio를 준비합니다. 효과음 준비는 비동기로 진행하고 게임 시작을 기다리게 하지 않습니다. 서버 모드이면 파일 끝에서 `serverSync.retry()`를 시작하고 `load()`를 실행합니다. **랭킹 요청과 이미지 로딩은 따로 진행**됩니다. load 경로는 다음과 같습니다.
+모듈에서 PlayerStore·BrowserServerSync·GameAudio를 준비합니다. `BrowserServerSync`는 사용자 UUID별 기존 `LocalServerSync`를 재사용합니다. 효과음 준비는 비동기로 진행하고 게임 시작을 기다리게 하지 않습니다. 서버 모드이면 파일 끝에서 `serverSync.retry()`를 시작하고 `load()`를 실행합니다. **랭킹 요청과 이미지 로딩은 따로 진행**됩니다. load 경로는 다음과 같습니다.
 
 1. 앞서 준비한 브라우저 ID·기록과 서버 모드를 읽습니다.
 2. `renderLeaderboard()`로 정적 목록 또는 서버의 로딩/응답 상태를 표시합니다.
@@ -583,14 +585,16 @@ engine.collides()가 true
 
 ### 15-2. localStorage는 이 브라우저의 작은 보관함이다
 
-`storage.js`의 `PlayerStore`는 다음 두 이름으로 저장합니다.
+`storage.js`의 `PlayerStore`는 기존 identity·results 키를 유지하고 브라우저 ID와 사용자 목록을 따로 저장합니다.
 
 ```text
 jumpbugi.web.v1.identity
 jumpbugi.web.v1.results
+jumpbugi.web.v1.browser-id
+jumpbugi.web.v1.profiles
 ```
 
-`identity`에는 브라우저를 구분하는 `player_id`와 현재 `nickname`이 있습니다. 닉네임은 바꿀 수 있으며 식별 키는 `player_id`입니다. 로그인 계정이나 인증된 사람을 뜻하지 않습니다. `results`에는 완료한 게임의 결과 목록이 있습니다.
+`identity`에는 현재 랭킹 사용자의 `player_id`와 `nickname`이 있습니다. `browser-id`는 같은 브라우저에서 유지하는 별도 로컬 ID이며 서버에 보내지 않습니다. `profiles`는 이전 UUID·이름을 보존합니다. 다른 닉네임으로 바꾸면 새 랭킹 UUID를 만들고 최고 기록을 0부터 집계하며, 기존 UUID·이름·결과·자격은 유지합니다. 같은 닉네임의 서로 다른 UUID를 합치지 않습니다. 이 ID들은 로그인 계정이나 인증된 사람을 뜻하지 않습니다. `results`에는 생성 당시 UUID·이름을 가진 완료 결과가 남습니다.
 
 | 결과 필드 | 뜻 |
 | --- | --- |
@@ -604,9 +608,9 @@ jumpbugi.web.v1.results
 | `max_speed` | 도달한 속도 배율 |
 | `device_type` | 입력 환경을 기준으로 추정한 desktop 또는 mobile |
 
-최근 기록을 중심으로 최대 50개를 보관하고, 오래된 최고 기록은 낮은 점수를 여러 번 기록해도 사라지지 않도록 남깁니다. `leaderboard()`는 점수 내림차순, 동점이면 생존 시간 내림차순으로 상위 5개를 만듭니다.
+사용자 UUID별로 최근 기록과 최고 기록 최대 50개를 보관합니다. 새 사용자의 플레이 때문에 이전 UUID의 기록을 지우지 않습니다. `currentResults`는 현재 UUID의 결과만 고르며 `leaderboard()`는 그 결과를 점수 내림차순, 동점이면 생존 시간 내림차순으로 정렬해 상위 5개를 만듭니다.
 
-**서버 모드가 꺼진 일반 정적 실행**의 상위 5개는 플레이 결과 5개입니다. 같은 player_id의 여러 판이 함께 표시될 수 있습니다. 이 모드에서 renderLeaderboard는 현재 브라우저 ID의 행에 현재 이름을 표시하므로 내 100점·70점·50점이 같은 이름으로 바뀌어 보여도 다른 결과입니다. 다른 ID의 이름과 원래 results.nickname은 유지합니다. **공식 Pages의 공동 기록은 이 로컬 목록과 구분**합니다.
+**서버 모드가 꺼진 일반 정적 실행**의 상위 5개는 현재 랭킹 UUID의 플레이 결과 5개입니다. 같은 UUID의 여러 판이 함께 표시될 수 있지만 이전 사용자의 결과를 새 사용자의 목록·개인 최고값에 섞지 않습니다. 닉네임 전환은 과거 결과의 이름을 일괄 변경하지 않습니다. **공식 Pages의 공동 기록은 전체 사용자의 최고 한 행씩을 조회하므로 이 로컬 목록과 구분**합니다.
 
 일반 정적 모드의 첫 플레이 전 기록판은 DEMO 예시이며 결과가 생기면 실제 로컬 목록으로 바뀝니다. 브라우저·주소·포트가 다르면 저장소도 다를 수 있습니다. 서버 모드에서는 브라우저 결과를 먼저 보관하더라도 공동 랭킹의 임시 대체 목록으로 표시하지 않습니다.
 
@@ -639,15 +643,15 @@ v2 소스에서는 **기록이 남아 있다는 사실과 새 저장 실패 안�
 
 폼의 Enter는 기본 제출을 통해 저장하고 Esc는 취소합니다. `stopPropagation()`은 게임의 키 리스너까지 이벤트가 올라가지 않게 하며, 입력 자체의 기본 동작을 모두 막지는 않습니다. `isComposing` 또는 키 코드 229로 한글 조합 중임을 확인한 Enter만 `preventDefault()`로 즉시 제출을 막습니다. 따라서 글자를 확정하는 Enter와 닉네임을 저장하는 Enter를 구분합니다.
 
-저장은 `PlayerStore.setNickname()`의 검증을 거칩니다. 원문의 보이지 않는 문자를 거부하고 앞뒤 공백을 정리한 2~12자를 받습니다. 같은 identity 객체의 이름만 바꾸므로 `player_id`·기존 결과·최고값은 남습니다. 취소는 저장소와 서버를 변경하지 않으며 다음에 열면 저장된 이름을 다시 읽습니다.
+저장은 `PlayerStore.setNickname()`의 검증을 거칩니다. 원문의 보이지 않는 문자를 거부하고 앞뒤 공백을 정리한 2~12자를 받습니다. 현재 이름과 다르면 새 identity 객체·랭킹 UUID를 만들고 개인 최고값을 0부터 집계합니다. 이전 객체·UUID·이름·기록은 보존합니다. 현재 이름의 공백만 정리해 그대로 저장하면 전환하지 않고, 과거 이름을 다시 사용하면 또 다른 UUID를 만듭니다. 취소는 저장소와 서버를 변경하지 않습니다.
 
-현재 이름을 여러 로컬 행에 표시하는 동작과 과거 결과 객체를 수정하는 동작은 다릅니다. 먼저 `renderLeaderboard()`의 `displayName`과 `PlayerStore.setNickname()`을 나눠 읽으세요. 표시가 같다는 이유만으로 저장된 과거 이름까지 덮어썼다고 판단하지 않습니다. 2026-11-28에 사용자별 한 행으로 바꿨던 임시안은 원복했으며 현재 구현에는 포함되지 않습니다. 경위와 당시 검증의 범위는 [WEB_REVIEW](WEB_REVIEW.md#2026-11-28-로컬-기록-표시-재판단과-임시안-원복)에 기록합니다.
+`currentResults`로 현재 UUID를 고르는 동작과 과거 결과 객체를 수정하는 동작은 다릅니다. `PlayerStore.setNickname()`이 새 객체를 만드는 부분과 `BrowserServerSync.syncIdentity()`가 전송기를 선택하는 부분을 나눠 읽으세요. 2026-11-28에 정적 목록을 사용자별 한 행으로 묶던 임시안은 원복했으며, 현재의 UUID 전환과 다른 변경입니다. 당시 경위는 [WEB_REVIEW](WEB_REVIEW.md#2026-11-28-로컬-기록-표시-재판단과-임시안-원복)에 보존합니다.
 
 ### 15-4. 로컬 서버에서 현재 이름과 과거 기록 보존하기
 
-서버 모드의 저장은 `setNickname()` → `LocalServerSync.syncIdentity()` → `registerIdentity()` → `POST /api/players` 순서로 이어집니다. `players.nickname`은 현재 이름, `runs.nickname`은 플레이 당시 이름입니다. 공동 랭킹은 현재 이름을 표시하고 과거 결과와 미전송 대기열은 원래 이름을 유지합니다.
+서버 모드의 사용자 전환은 `setNickname()` → `BrowserServerSync.syncIdentity(newIdentity)` → 해당 UUID의 기존 `LocalServerSync.registerIdentity()` → `POST /api/players` 순서입니다. 새 UUID 등록을 마친 뒤 그 사용자의 결과를 전송합니다. A의 대기 결과는 A의 자격·UUID·당시 이름으로, B의 결과는 B의 것으로 처리합니다. `players.nickname`은 각 UUID의 등록 이름, `runs.nickname`은 플레이 당시 이름이며 기존 사용자의 랭킹 이름을 B로 덮어쓰지 않습니다.
 
-판이 끝나면 로컬 결과를 먼저 보관하고 API 대기열에 넣습니다. 로컬 서버는 `jumpbugi.web.v1.pending`, 공개 모드는 `jumpbugi.web.v1.cloud-pending`을 사용합니다. 새 활성 대기 상한은 50개이고, 거부된 원본은 보존한 채 각 키의 `.status`에 별도 표시합니다. 일시 장애는 연결 복구·재접속·5~60초 간격으로 다시 보내지만, 명확한 영구 거부는 반복하지 않습니다. 같은 run_id를 유지해 중복을 막고 과거 이름을 바꾸지 않습니다. v2에서 정상 연결 안내를 지워도 이 보존·재시도 기준은 유지됩니다. 공개 모드는 Bearer 소유권과 판 시작 확인을 사용하며, 완료한 오프라인 판의 시작을 뒤늦게 만들어 주지 않습니다. 초반에는 이 통신 세부를 건너뛰어도 됩니다. [처리 기준](OFFLINE_SYNC.md)·[BACKEND](BACKEND.md)를 참고하세요.
+판이 끝나면 로컬 결과를 먼저 보관하고 API 대기열에 넣습니다. 로컬 서버는 `jumpbugi.web.v1.pending`, 공개 모드는 `jumpbugi.web.v1.cloud-pending`을 사용하며 각 전송기는 자기 UUID만 처리합니다. 사용자·모드별 활성 대기 상한은 50개이고, 거부 원본은 유지한 채 각 키의 `.status`에 별도 표시합니다. 기존 5~60초 재시도·응답 비교·중복 방지·영구 거부 처리를 재사용합니다. 서버 시작 확인이 없는 완전 오프라인 판은 해당 UUID의 브라우저 기록으로 보존하고 시작 시각을 뒤늦게 만들지 않습니다. 초반에는 이 통신 세부를 건너뛰어도 됩니다. [처리 기준](OFFLINE_SYNC.md)·[BACKEND](BACKEND.md)를 참고하세요.
 
 이 결과는 **판 종료 요약**입니다. 점프 직전 상태·행동 시각·입력 순서가 없으므로 이 DB만으로 사람의 시연을 복원해 모방학습할 수 없습니다. 새 실험 데이터는 [게임 AI 학습 설계](GAME_AI_STUDY.md)의 후속 과제입니다.
 
