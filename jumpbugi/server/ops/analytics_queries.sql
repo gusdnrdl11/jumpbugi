@@ -154,3 +154,25 @@ SELECT run_id, player_id, nickname, score, survival_time, game_version,
        death_obstacle, max_speed, device_type,
        to_char(received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS received_at
 FROM public.runs ORDER BY received_at, run_id;
+
+-- 11. Collected records by trust status; this is not a count of proven plays.
+-- Available only after the separately approved offline-analysis migration.
+-- ranked_legacy retains existing ranking rows without retroactive verification.
+SELECT verification_status, collection_mode, ranking_eligible,
+       COUNT(*) AS collected_record_count,
+       COUNT(DISTINCT player_id) AS active_ranking_uuids
+FROM public.play_analysis
+GROUP BY verification_status, collection_mode, ranking_eligible
+ORDER BY verification_status;
+
+-- CSV export 3: optional play_analysis.csv, UTF-8 with headers and empty SQL NULL.
+-- Keep players.csv/runs.csv exports above unchanged. Export all three from one
+-- consistent read-only snapshot if they will be analyzed together.
+-- Unverified records never enter the official best/ranking CSV outputs.
+SELECT run_id, player_id, nickname, score, survival_time, game_version,
+       to_char(played_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS played_at,
+       death_obstacle, max_speed, device_type,
+       to_char(received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS received_at,
+       collection_mode, verification_status, ranking_eligible::text AS ranking_eligible,
+       prize_eligible::text AS prize_eligible
+FROM public.play_analysis ORDER BY received_at, run_id;

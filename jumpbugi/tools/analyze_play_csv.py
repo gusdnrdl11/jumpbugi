@@ -1,6 +1,8 @@
 """Analyze local DBeaver CSV snapshots; never connects to a database or network.
 
 Export the explicit players/runs SELECTs in server/ops/analytics_queries.sql.
+Optional play_analysis.csv adds separate collection reports; it never changes
+the existing official-run best/weekly/retention outputs.
 UUIDs identify ranking users, not people/browsers; nickname changes create UUIDs.
 CSV/analysis outputs are private snapshots and never update automatically.
 Daily/week/cohort activity uses server received_at in KST, not client played_at.
@@ -22,6 +24,9 @@ PLAYER_COLUMNS = ["player_id", "nickname", "created_at"]
 RUN_COLUMNS = ["run_id", "player_id", "nickname", "score", "survival_time",
                "game_version", "played_at", "death_obstacle", "max_speed",
                "device_type", "received_at"]
+ANALYSIS_COLUMNS = RUN_COLUMNS + ["collection_mode", "verification_status",
+                                  "ranking_eligible", "prize_eligible"]
+ANALYSIS_STATUSES = ("verified_online", "ranked_legacy", "unverified_offline")
 ORDER = ["score", "survival_time", "played_at", "run_id"]
 ASCENDING = [False, False, True, True]
 
@@ -99,7 +104,68 @@ def ranked(frame: pd.DataFrame, players: pd.DataFrame, weekly: bool = False) -> 
                   + [column for column in RUN_COLUMNS if column not in {"player_id", "run_id", "nickname"}]]
 
 
-def analyze(players_path: Path, runs_path: Path, snapshot_at: str | None = None):
+def collection_reports(path: Path, players: pd.DataFrame, runs: pd.DataFrame,
+                       snapshot_at: str | None = None):
+    """Validate a separate union export and report claims without ranking them."""
+    records = read_csv(path, ANALYSIS_COLUMNS)
+    base = records[RUN_COLUMNS].copy()
+    validate(players.copy(), base)
+    for column in RUN_COLUMNS:
+        records[column] = base[column]
+    if not records.verification_status.isin(ANALYSIS_STATUSES).all():
+        raise ValueError("verification_status: unknown analysis status")
+    if not records.collection_mode.isin(["online", "offline_unverified"]).all():
+        raise ValueError("collection_mode: unknown collection mode")
+    if not records.ranking_eligible.isin(["true", "false"]).all():
+        raise ValueError("ranking_eligible: use the documented lowercase SQL boolean export")
+    if not records.prize_eligible.isin(["", "false"]).all():
+        raise ValueError("prize_eligible: ranked eligibility is unknown; unverified must be false")
+    offline = records.verification_status.eq("unverified_offline")
+    if (not records.collection_mode.eq("offline_unverified").eq(offline).all()
+            or not records.ranking_eligible.eq("false").eq(offline).all()
+            or not records.prize_eligible.eq("false").eq(offline).all()):
+        raise ValueError("Analysis status, mode and eligibility flags disagree")
+    # A consistent export includes every ranked row once and preserves its payload.
+    # Do not silently combine exports taken at incompatible snapshots.
+    ranked_source = records.loc[~offline, RUN_COLUMNS].sort_values("run_id").reset_index(drop=True)
+    official_source = runs[RUN_COLUMNS].sort_values("run_id").reset_index(drop=True)
+    if (not ranked_source.empty or not official_source.empty) and not ranked_source.equals(official_source):
+        raise ValueError("play_analysis.csv ranked rows differ from runs.csv; export a consistent snapshot")
+    if snapshot_at:
+        end = timestamps(pd.Series([snapshot_at]), "snapshot_at").iloc[0]
+        if not records.empty and end < records.received_at.max():
+            raise ValueError("snapshot_at precedes collected server timestamps")
+    records["ranking_eligible"] = records.ranking_eligible.eq("true")
+    records["prize_eligible"] = pd.Series(
+        [False if value == "false" else pd.NA for value in records.prize_eligible],
+        index=records.index, dtype="boolean")
+    records["day_kst"] = records.received_at.dt.tz_convert(TIMEZONE).dt.strftime("%Y-%m-%d")
+    grouped = records.groupby(["verification_status", "collection_mode", "ranking_eligible"], dropna=False)
+    by_status = grouped.agg(record_count=("run_id", "size"),
+        active_ranking_uuids=("player_id", "nunique"),
+        reported_average_score=("score", "mean"), reported_maximum_score=("score", "max"),
+        first_played_at=("played_at", "min"), latest_received_at=("received_at", "max")).reset_index()
+    daily = records.groupby(["day_kst", "verification_status"]).agg(
+        record_count=("run_id", "size"), active_ranking_uuids=("player_id", "nunique")).reset_index()
+    per_user = records.groupby(["player_id", "verification_status"]).agg(
+        record_count=("run_id", "size"), first_played_at=("played_at", "min"),
+        last_played_at=("played_at", "max"), latest_received_at=("received_at", "max")).reset_index()
+    per_user = per_user.merge(players[["player_id", "nickname"]].rename(
+        columns={"nickname": "registered_nickname"}), on="player_id", how="left", validate="many_to_one")
+    tables = {"analysis_by_status": by_status, "analysis_daily": daily,
+              "analysis_per_user": per_user,
+              "analysis_records": records[ANALYSIS_COLUMNS].sort_values(["received_at", "run_id"])}
+    metadata = {"record_count": len(records), "ranked_record_count": int((~offline).sum()),
+        "unverified_record_count": int(offline.sum()),
+        "status_counts": {status: int(records.verification_status.eq(status).sum()) for status in ANALYSIS_STATUSES},
+        "trust_scope": "unverified_offline records are client claims, not verified plays or prize/ranking results",
+        "legacy_scope": "ranked_legacy preserves existing ranked rows without retroactive verification",
+        "official_outputs_unchanged": True, "date_basis": "received_at", "snapshot_not_live": True}
+    return tables, metadata
+
+
+def analyze(players_path: Path, runs_path: Path, snapshot_at: str | None = None,
+            play_analysis_path: Path | None = None):
     players = read_csv(players_path, PLAYER_COLUMNS)
     runs = read_csv(runs_path, RUN_COLUMNS)
     validate(players, runs)
@@ -179,8 +245,13 @@ def analyze(players_path: Path, runs_path: Path, snapshot_at: str | None = None)
         "identity_scope": "ranking UUIDs, not people or browsers; nickname changes create new UUIDs",
         "retention_scope": "first observed server receipt within exported history; exact KST D1/D7 return; partial observation day excluded",
         "weekly_scope": "best received within each KST Monday-Sunday week, not cumulative ranking history"}
-    return {"summary": summary, "daily": daily, "per_user": per_user, "best": best,
-            "retention": retention, "weekly": weekly, "patterns": patterns}, metadata
+    tables = {"summary": summary, "daily": daily, "per_user": per_user, "best": best,
+              "retention": retention, "weekly": weekly, "patterns": patterns}
+    if play_analysis_path is not None:
+        collection_tables, collection_metadata = collection_reports(play_analysis_path, players, runs, snapshot_at)
+        tables.update(collection_tables)
+        metadata["combined_analysis"] = collection_metadata
+    return tables, metadata
 
 
 def write_outputs(tables, metadata, output_dir: Path):
@@ -196,11 +267,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--players", type=Path, required=True)
     parser.add_argument("--runs", type=Path, required=True)
+    parser.add_argument("--play-analysis", type=Path,
+                        help="Optional separate play_analysis.csv from the same snapshot; never changes official outputs")
     parser.add_argument("--output-dir", type=Path, default=PROJECT / "output/analytics")
     parser.add_argument("--snapshot-at", help="Known export time with timezone, e.g. 2026-12-02T23:00:00+09:00")
     arguments = parser.parse_args()
     try:
-        tables, metadata = analyze(arguments.players, arguments.runs, arguments.snapshot_at)
+        tables, metadata = analyze(arguments.players, arguments.runs, arguments.snapshot_at, arguments.play_analysis)
         write_outputs(tables, metadata, arguments.output_dir)
     except (ValueError, OSError, pd.errors.ParserError) as error:
         # Do not echo CSV rows, nicknames, UUIDs or source paths on failure.

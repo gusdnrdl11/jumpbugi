@@ -1,11 +1,28 @@
 # Oracle PostgreSQL · DBeaver 읽기 전용 분석 환경
 
+**2026-12-04 후속 승인·적용:** [미검증 오프라인 수집 설계](OFFLINE_ANALYTICS_DESIGN_2026-12-03.md)를 승인받아 기존 연결·역할 설정·`players`/`runs` SELECT를 유지하면서 신규 `play_analysis` 뷰 SELECT만 운영에 추가했다. 역할 검증에서 뷰 178행·eligibility 모순 0건, raw 분석/registry·자격/쓰기 9개 42501 거부를 확인했다. 아래 12/02~03의 구성·사용자 GUI 확인은 당시 범위로 보존한다. 최종 공개 수집과 새 뷰의 사용자 GUI Export는 [최종 보고서](OFFLINE_ANALYTICS_RELEASE_2026-12-04.md)의 실제 결과·미확인을 따른다.
+
 - 작업 시작: 2026-12-02 KST / 최신 확인: **2026-12-03 KST**
 - 대상: 기존 Windows DBeaver, Oracle Ubuntu의 기존 PostgreSQL `jumpbugi`
 - 상태: **조회·CSV 분석 환경 구성 완료.** 역할·LOGIN·권한·SSH·실제 CSV/Pandas를 검증했고 사용자가 DBeaver 이름 변경·조회·CSV 내보내기 성공을 확인했다. Power BI 실제 화면 확인은 선택 후속 범위다.
 - 보존: 기존 로컬 연결·FastAPI 계정·운영 행·DB 스키마·방화벽·SSH·백업·과금 보호 정책 유지
 - 근거: 비공개 `output/analytics-preflight.json`, `analytics-role-verification.json`, `dbeaver-existing-connections.json`
 - 후속 범위: Power BI Desktop 가져오기/Refresh의 실제 화면 확인은 수행하지 않았다. 이번 요청의 DBeaver 조회·CSV 추출·Pandas 분석은 완료했다.
+
+## 2026-12-04 통합 분석 뷰·별도 CSV
+
+새 `play_analysis`는 `verified_online`·`ranked_legacy`·`unverified_offline`을 구분한다. 분석 판은 공식 랭킹/경품 플래그가 FALSE이며 과거 랭킹 행을 새 검증 완료로 소급 표시하지 않는다. 기존 역할의 제한·소유권/멤버십 부재·PUBLIC TEMP 예외와 SSH 연결을 유지한다. raw 신규 테이블 SELECT나 쓰기 권한은 추가하지 않았다.
+
+`server/ops/analytics_queries.sql`의 기존 두 CSV 추출 쿼리는 그대로 사용하고, 새 통합 추출 결과만 `play_analysis.csv`로 별도 Export한다. 헤더·UTF-8·UTC ISO 시각·검증/제외 플래그를 보존하고 같은 스냅샷의 기존 `players.csv`·`runs.csv`와 함께 사용한다. Pandas 선택 인자 `--play-analysis`는 기존 공식 출력과 분리한 분석용 4종을 더한다. 최종 고정 소스의 로컬 실제 세 CSV→12개 산출물은 PASS지만 새 운영 뷰 GUI Export를 사용자가 수행했다고 아직 보고하지 않는다.
+
+```sql
+SELECT verification_status, COUNT(*) AS play_count
+FROM public.play_analysis
+GROUP BY verification_status
+ORDER BY verification_status;
+```
+
+새 뷰의 사용자 확인은 기존 `Jumpbugi-Oracle-ReadOnly`에서 이 SELECT를 실행한 뒤 쿼리 파일의 통합 결과를 CSV로 내보내면 된다. 비밀번호를 채팅에 보내거나 기존 로컬 연결을 삭제·교체할 필요가 없다. 실제 공개 수집 후의 운영 분석/백업 검증은 최종 보고서에서 구분한다.
 
 ## 기존 연결과 운영 DB 구분
 

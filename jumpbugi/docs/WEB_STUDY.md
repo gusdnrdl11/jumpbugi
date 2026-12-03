@@ -1,6 +1,8 @@
 # 점프부기 웹 버전 스터디 — 코드에서 전체 구조까지
 
-**2026-12-02 현재 소스·배포 대조:** 기록/API 버전은 `0.1.0`, 공개 웹 릴리스는 **`20261202-identity-1`**입니다. 커밋 `d0902ce`의 [공식 Actions](https://github.com/gusdnrdl11/jumpbugi/actions/runs/46903478524)가 성공했고 공개 13파일과 commit manifest 일치를 확인했습니다. 브라우저 ID와 랭킹 UUID를 분리하며 닉네임 변경은 새 사용자로 시작합니다. Node **114개**·로컬 PostgreSQL/API **28개**·격리 오프라인 브라우저 **24묶음** 등은 [식별 개선 검사](IDENTITY_CHANGE_2026-12-02.md)의 범위를 따릅니다. 이전 오디오판 `20261201-audio-1`도 `97fd862`에서 공개 반영을 확인했으며, 당시 음원 검사와 실물 청취의 경계는 [WEB_REVIEW](WEB_REVIEW.md)에 보존합니다.
+**2026-12-04 로컬 구현 기준:** 웹/API `0.2.0`·게임 기록 계약 `0.1.0`·릴리스 `20261203-offline-analysis-1`입니다. 기존 검증 기록과 새 미검증 오프라인 분석 기록을 분리하고 로컬 실제 DB·브라우저·독립 복원을 검증했습니다. 이 문서 갱신 시점의 운영 적용은 대기 중이며 [최종 구현·배포 결과](OFFLINE_ANALYTICS_RELEASE_2026-12-04.md)를 따릅니다. 읽기 전에 [15-5의 작은 데이터 예제](#15-5-오프라인-분석-기록과-공식-랭킹을-구분하기)만 보아도 새 흐름을 비교할 수 있습니다.
+
+**2026-12-02 식별 개선 공개 이력:** 당시 기록/API 버전은 `0.1.0`, 공개 웹 릴리스는 **`20261202-identity-1`**입니다. 커밋 `d0902ce`의 [공식 Actions](https://github.com/gusdnrdl11/jumpbugi/actions/runs/46903478524)가 성공했고 공개 13파일과 commit manifest 일치를 확인했습니다. 브라우저 ID와 랭킹 UUID를 분리하며 닉네임 변경은 새 사용자로 시작합니다. Node **114개**·로컬 PostgreSQL/API **28개**·격리 오프라인 브라우저 **24묶음** 등은 [식별 개선 검사](IDENTITY_CHANGE_2026-12-02.md)의 범위를 따릅니다. 이전 오디오판 `20261201-audio-1`도 `97fd862`에서 공개 반영을 확인했으며, 당시 음원 검사와 실물 청취의 경계는 [WEB_REVIEW](WEB_REVIEW.md)에 보존합니다.
 
 이 문서는 JavaScript와 웹 게임이 처음인 사람을 위한 한 권의 학습 자료입니다. 먼저 게임을 실행하고, 파일 세 개의 역할을 이해한 다음, Space 한 번이 점프로 바뀌는 과정을 따라갑니다. 처음부터 모든 수식을 외울 필요는 없습니다.
 
@@ -651,9 +653,38 @@ v2 소스에서는 **기록이 남아 있다는 사실과 새 저장 실패 안�
 
 서버 모드의 사용자 전환은 `setNickname()` → `BrowserServerSync.syncIdentity(newIdentity)` → 해당 UUID의 기존 `LocalServerSync.registerIdentity()` → `POST /api/players` 순서입니다. 새 UUID 등록을 마친 뒤 그 사용자의 결과를 전송합니다. A의 대기 결과는 A의 자격·UUID·당시 이름으로, B의 결과는 B의 것으로 처리합니다. `players.nickname`은 각 UUID의 등록 이름, `runs.nickname`은 플레이 당시 이름이며 기존 사용자의 랭킹 이름을 B로 덮어쓰지 않습니다.
 
-판이 끝나면 로컬 결과를 먼저 보관하고 API 대기열에 넣습니다. 로컬 서버는 `jumpbugi.web.v1.pending`, 공개 모드는 `jumpbugi.web.v1.cloud-pending`을 사용하며 각 전송기는 자기 UUID만 처리합니다. 사용자·모드별 활성 대기 상한은 50개이고, 거부 원본은 유지한 채 각 키의 `.status`에 별도 표시합니다. 기존 5~60초 재시도·응답 비교·중복 방지·영구 거부 처리를 재사용합니다. 서버 시작 확인이 없는 완전 오프라인 판은 해당 UUID의 브라우저 기록으로 보존하고 시작 시각을 뒤늦게 만들지 않습니다. 초반에는 이 통신 세부를 건너뛰어도 됩니다. [처리 기준](OFFLINE_SYNC.md)·[BACKEND](BACKEND.md)를 참고하세요.
+판이 끝나면 로컬 결과를 먼저 보관하고 API 대기열에 넣습니다. 로컬 서버는 `jumpbugi.web.v1.pending`, 공개 모드는 `jumpbugi.web.v1.cloud-pending`을 사용하며 각 전송기는 자기 UUID만 처리합니다. 사용자·모드별 활성 대기 상한은 50개이고, 거부 원본은 유지한 채 각 키의 `.status`에 별도 표시합니다. 기존 5~60초 재시도·응답 비교·중복 방지·영구 거부 처리를 재사용합니다. 새 명시적 오프라인 판은 아래 별도 분석 수집을 사용하지만 구형 보류·출처 불명·온라인 검증 실패 원본은 임의 재분류하지 않고 해당 UUID의 브라우저에 보존합니다. 서버 시작 시각을 뒤늦게 만들지 않습니다. 초반에는 이 통신 세부를 건너뛰어도 됩니다. [처리 기준](OFFLINE_SYNC.md)·[BACKEND](BACKEND.md)를 참고하세요.
 
 이 결과는 **판 종료 요약**입니다. 점프 직전 상태·행동 시각·입력 순서가 없으므로 이 DB만으로 사람의 시연을 복원해 모방학습할 수 없습니다. 새 실험 데이터는 [게임 AI 학습 설계](GAME_AI_STUDY.md)의 후속 과제입니다.
+
+### 15-5. 오프라인 분석 기록과 공식 랭킹을 구분하기
+
+먼저 저장 위치와 의미만 나누어 봅니다. 시작할 때 서버 확인을 받고 검증을 통과한 새 판은 `runs`, 명확히 오프라인으로 시작한 새 판은 연결 복구 후 `offline_analysis_runs`에 저장합니다. 두 경우 모두 처음에는 해당 UUID의 브라우저 원본을 먼저 보관합니다. 후자의 서버 저장은 “실제로 플레이한 점수를 서버가 인증했다”는 뜻이 아닙니다.
+
+| `play_analysis`의 구분 | 뜻 | 공식 랭킹 |
+| --- | --- | --- |
+| `verified_online` | 새 서버에서 온라인 검증 근거와 함께 저장 | 포함 |
+| `ranked_legacy` | 기존 랭킹 결과, 새 검증 근거를 소급 부여하지 않음 | 기존 정책 유지 |
+| `unverified_offline` | 형식·소유권 등을 검사한 분석용 미검증 결과 | 제외 |
+
+`run_ingest_registry`는 같은 판의 UUID가 처음 선택한 저장 경로를 보존합니다. 온라인 검증 실패 후 분석 경로로 바꾸는 동작은 하지 않습니다. 브라우저는 `.capture.run.<run_id>`·`.capture.origin.<run_id>` 키에 새 판의 종류/소유자를 따로 저장하고 지원 capability를 확인한 뒤 제출합니다. 새 종류가 유실되면 임의로 추측해 보내지 않고 원본을 보존합니다. 재접속 때 현재 닉네임으로 과거 원본을 바꾸지 않는다는 원칙과 같습니다.
+
+아래는 **실제 운영 데이터가 아닌 학습용 예제**입니다. Python의 목록·딕셔너리를 익힌 뒤 실행하고 두 출력이 다른 이유를 설명해 보세요.
+
+```python
+plays = [
+    {"player": "A", "score": 10, "kind": "verified_online"},
+    {"player": "A", "score": 4, "kind": "verified_online"},
+    {"player": "B", "score": 99, "kind": "unverified_offline"},
+]
+official = [play for play in plays if play["kind"] == "verified_online"]
+print("수집한 판 수:", len(plays))
+print("공식 예제 최고 점수:", max(play["score"] for play in official))
+```
+
+완료 기준은 A의 낮은 4점 판도 수집에 포함되고, B의 99점이 공식 최고점에 들어가지 않는 이유를 말하는 것입니다. 다음에는 UUID를 A/B 두 값으로 두고 이름이 같아도 합치지 않는 예제를 만들어 보세요. 운영 DB·브라우저 저장소를 직접 수정하는 실습은 아닙니다.
+
+실제 분석은 기존 `players.csv`·`runs.csv`를 유지하고 `play_analysis.csv`를 별도 추출합니다. Pandas의 선택 인자 `--play-analysis`는 분석용 집계를 더하며 기존 공식 최고점·주간 순위 출력은 바꾸지 않습니다. 두 시각 `played_at`(클라이언트 결과 생성)·`received_at`(서버 최초 저장)도 구분합니다. [최종 보고서](OFFLINE_ANALYTICS_RELEASE_2026-12-04.md)와 [DBeaver 안내](DBEAVER_ANALYTICS_2026-12-02.md)에서 실제 권한·CSV 검사 결과를 확인하세요.
 
 ## 16. 화면 배치: style.css를 읽는 순서
 

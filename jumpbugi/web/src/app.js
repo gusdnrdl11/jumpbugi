@@ -1,7 +1,7 @@
 import { GameEngine } from './engine.js';
-import { PlayerStore } from './storage.js?v=20261202-identity-1';
-import { serverConfiguration, BrowserServerSync } from './api.js?v=20261202-identity-1';
-import { GameAudio } from './audio.js?v=20261202-identity-1';
+import { PlayerStore } from './storage.js?v=20261203-offline-analysis-1';
+import { serverConfiguration, BrowserServerSync } from './api.js?v=20261203-offline-analysis-1';
+import { GameAudio } from './audio.js?v=20261203-offline-analysis-1';
 
 const WIDTH = 640;
 const HEIGHT = 360;

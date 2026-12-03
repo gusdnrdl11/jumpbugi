@@ -1,6 +1,6 @@
 # 점프부기 현재 구조
 
-**2026-12-03 관리 기준:** 현재 공개 웹은 `20261202-identity-1`·`d0902ce`다. 브라우저 ID는 유지하고 닉네임 변경 시 새 UUID를 만든다. 이전 기록·자격을 보존하며 기존 전송기를 UUID별로 재사용한다. [식별 배포 기록](IDENTITY_CHANGE_2026-12-02.md), [읽기 전용 DB 분석 경로](DBEAVER_ANALYTICS_2026-12-02.md)를 따른다.
+**2026-12-04 로컬 소스 관리 기준:** 웹/API는 `0.2.0`, 게임 기록 계약은 `0.1.0`, 릴리스는 `20261203-offline-analysis-1`이다. 브라우저 ID는 유지하고 닉네임 변경 시 새 UUID를 만들며 이전 기록·자격·사용자별 전송기를 보존한다. 새 명시적 오프라인 판의 분석 수집을 별도 구현했고 로컬 실제 DB·브라우저·독립 복원을 검증했다. 이 안내 갱신 시점의 운영 반영은 대기 중이며 [최종 보고서](OFFLINE_ANALYTICS_RELEASE_2026-12-04.md)에서 실제 적용·배포를 판정한다. [식별 공개 이력](IDENTITY_CHANGE_2026-12-02.md), [기존 조회 분석 경로](DBEAVER_ANALYTICS_2026-12-02.md)와 구분한다.
 
 ## 전체 시스템과 문서 범위
 
@@ -526,9 +526,11 @@ sequenceDiagram
 
 ## GitHub Pages 배포 경계
 
+2026-12-04 로컬 구현 기준의 웹/API는 `0.2.0`, 게임 기록 계약은 `0.1.0`, 새 웹 태그는 `20261203-offline-analysis-1`이다. 로컬 실제 DB·브라우저 저장과 독립 복원을 검증했고 이 절 갱신 시점의 운영 적용은 대기 중이다. [최종 구현·배포 결과](OFFLINE_ANALYTICS_RELEASE_2026-12-04.md)의 실제 소스/배포 SHA를 따른다.
+
 [상위 배포 워크플로](../../.github/workflows/deploy.yml)는 공식 `gusdnrdl11/jumpbugi/main`의 웹·API 호환 검사 관련 변경 또는 수동 실행에서 기존 `./jumpbugi/web`을 업로드합니다. 튜터링 Pages와 배포 워크플로는 꺼져 있고 저장소 조건도 적용합니다. 공개 배포와 소스 동기화는 구분하며 [12월 2일 배포 점검](DEPLOYMENT_AUDIT_2026-12-02.md)을 따릅니다.
 
-공개 확인본은 **`20261202-identity-1`**, 배포 commit은 `d0902ce`다. 공식 Pages의 13파일·commit manifest 일치를 확인했다. HTML과 storage/API/audio 모듈 캐시 태그를 함께 관리한다. 이전 오디오·오프라인 검증은 각 날짜의 기록으로 보존한다.
+식별 개선의 공개 확인 이력은 **`20261202-identity-1`**, 기능 commit은 `d0902ce`다. 당시 공식 Pages의 13파일·commit manifest 일치를 확인했다. HTML과 storage/API/audio 모듈 캐시 태그를 함께 관리한다. 이전 오디오·오프라인 검증은 각 날짜의 기록으로 보존하고 최신 배포 결과와 구분한다.
 
 `docs/`·`server/`·Pygame 소스는 업로드 경로 밖입니다. 소스 문서의 상대 링크가 저장소에서 유효해도 Pages에 대상이 함께 배포된다는 뜻은 아닙니다. `serverConfiguration()`은 loopback `?server=1` 또는 정확한 개인 Pages 출처·`/jumpbugi/` 경로를 판별합니다. 후자는 별도 Oracle HTTPS API를 호출하며 Pages가 Python·DB를 실행하는 구조가 아닙니다. CORS의 Origin은 경로를 포함하지 않는 `https://gusdnrdl11.github.io` 하나입니다. 배포 경로·워크플로·웹 자산은 유지합니다.
 
@@ -536,7 +538,7 @@ sequenceDiagram
 
 ## 로컬 API와 PostgreSQL
 
-Windows 로컬 모드는 기존 동작을 유지하고, 같은 소스에 공개 API 모드를 추가했습니다. [server README](../server/README.md)는 모드·실행 명령, [BACKEND](BACKEND.md)는 로컬 절차와 날짜별 검증, [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md)는 실제 운영 점검·전환 절차, [BETA_RELEASE](BETA_RELEASE.md)는 최신 배포 판정을 관리합니다. 이전 `#향후-백엔드-연동-계획` 앵커는 유지합니다. 아래 순서도는 로컬 모드이며 공개 모드는 플레이 전에 같은 run_id로 `beginRun() → POST /api/run-start`를 추가합니다.
+Windows 로컬 모드는 기존 동작을 유지하고, 같은 소스에 공개 API 모드를 추가했습니다. [server README](../server/README.md)는 모드·실행 명령, [BACKEND](BACKEND.md)는 로컬 절차와 날짜별 검증, [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md)는 실제 운영 점검·전환 절차, [BETA_RELEASE](BETA_RELEASE.md)는 최신 배포 판정을 관리합니다. 이전 `#향후-백엔드-연동-계획` 앵커는 유지합니다. 아래 순서도는 로컬 모드이며 공개 온라인 판은 같은 run_id로 서버 시작을 확인합니다. 새 명시적 오프라인 판의 별도 분석 경로는 아래 절에서 구분합니다.
 
 ```mermaid
 sequenceDiagram
@@ -548,10 +550,10 @@ sequenceDiagram
     Sync->>API: POST /api/players
     API->>DB: 사용자 등록 또는 닉네임 갱신
     Sync->>API: GET /api/leaderboard
-    App->>App: 닉네임 저장: 같은 UUID의 identity 이름 변경
-    App->>Sync: 최신 현재 이름 등록·기록 갱신
+    App->>App: 닉네임 변경: 기존 A 보존·새 UUID B 생성
+    App->>Sync: B 등록·A 대기는 A 원본으로 유지
     Sync->>API: POST /api/players
-    API->>DB: players.nickname만 변경
+    API->>DB: B 신규 등록·기존 A 유지
     Sync->>API: GET /api/leaderboard
     App->>App: 게임오버: recordRun → localStorage
     App->>Sync: submit(같은 run_id 결과)
@@ -585,7 +587,28 @@ sequenceDiagram
 
 `schema.sql`의 `players`는 UUID·닉네임·등록 시각, `runs`는 기존 결과와 수신 시각을 보관합니다. 공개 모드의 `player_credentials`는 Bearer 해시, `run_starts`는 소유자와 서버 시작 시각을 추가 보관하며 기존 행을 변환·삭제하지 않습니다. run_id 기본키·player_id 외래키·값 제약과 사용자별 최고 기록 정렬은 유지합니다. 브라우저의 `played_at`과 DB의 `received_at`은 서로 다른 시각입니다.
 
-`PlayerInput.nickname`은 등록 이름 2~12자, `RunInput.nickname`은 과거·대기 결과의 기존 1~40자 입력입니다. 서버의 기존 UUID 등록/이름 갱신 기능은 그대로지만 웹의 닉네임 변경은 새 UUID 등록을 사용합니다. `leaderboard()`는 각 UUID의 등록 이름, `list_runs()`는 당시 이름을 반환합니다. 같은 이름의 다른 UUID는 별도 사용자입니다. 스키마·소유권·점수/시작 검증과 API 경로는 바꾸지 않습니다.
+`PlayerInput.nickname`은 등록 이름 2~12자, `RunInput.nickname`은 과거·대기 결과의 기존 1~40자 입력입니다. 서버의 기존 UUID 등록/이름 갱신 기능은 그대로지만 웹의 닉네임 변경은 새 UUID 등록을 사용합니다. `leaderboard()`는 각 UUID의 등록 이름, `list_runs()`는 당시 이름을 반환합니다. 같은 이름의 다른 UUID는 별도 사용자입니다. 기존 네 테이블·소유권·공식 점수/시작 검증과 API 경로는 유지하고 분석용 신규 객체만 추가합니다.
+
+### 검증 기록과 미검증 분석 기록
+
+`runs`는 계속 공식 랭킹의 유일한 결과 입력입니다. `offline_analysis_runs`는 새 명시적 오프라인 판의 원래 UUID·당시 이름·결과·플레이/서버 수신 시각을 별도 보관합니다. `run_ingest_registry`의 UUID 기본키와 경로 예약은 동일 판이 온라인/분석 두 경로에 저장되는 것을 막습니다. 인증된 온라인 예약은 결과 검증 전 별도 commit하므로 뒤의 검증 실패와 함께 사라지지 않습니다. 미검증 기록의 랭킹·경품 제외는 신뢰 경계이며 실제 오프라인 플레이의 진위를 증명하는 기능이 아닙니다.
+
+```mermaid
+flowchart LR
+    Original["기존 UUID별 원본 큐"] --> Registry["등록 확인 · UUID별 최초 수집 경로"]
+    Registry --> Verified["온라인 시작·점수 검사 통과 → runs"]
+    Registry --> Offline["새 명시적 오프라인 → offline_analysis_runs"]
+    Verified --> Rank["기존 공식 랭킹"]
+    Verified --> View["play_analysis 조회 뷰"]
+    Offline --> View
+    View --> CSV["검증 종류별 DBeaver·별도 CSV"]
+```
+
+뷰의 `verified_online`은 새 온라인 검증 근거가 있는 신규 결과, `ranked_legacy`는 소급 인증하지 않은 기존 랭킹 결과, `unverified_offline`은 분석용 미검증 결과입니다. 기존 조회 계정의 `players`·`runs` SELECT는 유지하고 승인된 추가 범위는 이 뷰 SELECT뿐입니다. 원시 분석 테이블·registry·자격 정보·쓰기 권한은 주지 않습니다. 기존 CSV와 합친 `play_analysis.csv`도 구분합니다.
+
+브라우저는 새 판 시작 때 `cloud-pending.capture.run.<run_id>`와 `.capture.origin.<run_id>`에 종류/소유권 메타데이터를 별도 보존합니다. 공유 `.capture`·`.status` 맵은 보조 자료이며 큐 결과 원본은 바꾸지 않습니다. 명확한 오프라인 판만 API `0.2.0`과 `offline_analysis_v1` 지원을 확인한 뒤 분석 형식으로 전송합니다. 구형 보류나 새 출처 정보 유실은 임의 재분류하지 않고 보존합니다. ACK는 원본 필드와 분석 종류·제외 플래그까지 맞아야 해당 대기만 제거합니다.
+
+새 분석 수집에도 기존 7일·게임 범위·소유권·요청 제한을 적용합니다. 잔여 1,000,000,000 bytes 미만이면 신규 분석 저장을 보류하되 동일 저장 원본 ACK와 기존 온라인 흐름은 유지합니다. 이 검사는 누적 DB·인덱스·백업 크기의 절대 상한이 아닙니다. 복구 시 `JUMPBUGI_OFFLINE_ANALYSIS=0`으로 수집만 중단하고 registry 온라인 검사는 유지합니다. 분석 행/경로 예약이 생긴 뒤 registry를 모르는 구형 서버로 무조건 되돌리지 않습니다.
 
 화면에서는 `canEditNickname()`이 시작 대기(`ready`)·게임오버(`gameover`)에서만 편집을 허용합니다. 기존 disabled·포커스·전체 선택·게임 키 차단은 유지합니다. `saveNickname()`은 새 identity를 만든 뒤 `BrowserServerSync.syncIdentity(newIdentity)`를 호출합니다. 이전 클라이언트는 원래 identity·자격으로 대기 기록을 처리하며 새 클라이언트는 새 UUID를 등록합니다. 취소는 저장·서버 요청을 만들지 않습니다.
 
@@ -601,8 +624,8 @@ sequenceDiagram
 
 닉네임 변경과 등록 응답이 겹치면 최신 identity의 이름이 등록될 때까지 다시 확인한 뒤 공동 기록을 갱신합니다. 늦은 응답으로 현재 로컬 이름을 덮어쓰지 않습니다. 대기 결과의 기존 nickname·run_id·점수는 수정하지 않으며 `record_run()`은 현재 사용자 이름을 갱신하지 않습니다. 따라서 과거 이름의 응답 유실 재시도도 현재 이름을 되돌리지 않습니다.
 
-공개 모드의 `validate_public_run()`은 시간·점수·속도·버전·장애물의 일관성과 서버 경과 시간을 검사합니다. 입력 이력·규칙 재연산·서버 권위의 게임 판정은 없으므로 조작된 요약의 진위를 완전히 판정할 수 없습니다. 실제 운영 API는 2026-11-29 개방했고 외부 보안 18개·실제 PostgreSQL API 27개 검사를 통과했습니다. Nginx IP별 5r/s·burst 15, 전체 30r/s·burst 60, IP별 동시 처리 연결 10·본문 4KiB를 적용했고 실제 연결 10개를 유지한 상태의 11번째 429도 확인했습니다. 같은 교내 NAT의 학생들이 IP 제한을 공유하므로 소규모로 시작합니다. 검사 결과·한계는 [BETA_RELEASE](BETA_RELEASE.md), [WEB_REVIEW](WEB_REVIEW.md), [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md)의 날짜·조건을 따릅니다.
+공개 모드의 `validate_public_run()`은 시간·점수·속도·버전·장애물의 일관성을 검사하고 기존 온라인 경로는 서버 시작·경과 시간도 별도로 검사합니다. 미검증 경로에서는 충족할 수 없는 서버 시작/경과 시간 확인만 생략하며 나머지 범위·7일 창은 유지합니다. 입력 이력·규칙 재연산·서버 권위의 게임 판정은 없으므로 조작된 요약의 진위를 완전히 판정할 수 없습니다. 실제 운영 API는 2026-11-29 개방했고 외부 보안 18개·실제 PostgreSQL API 27개 검사를 통과했습니다. Nginx IP별 5r/s·burst 15, 전체 30r/s·burst 60, IP별 동시 처리 연결 10·본문 4KiB를 적용했고 실제 연결 10개를 유지한 상태의 11번째 429도 확인했습니다. 같은 교내 NAT의 학생들이 IP 제한을 공유하므로 소규모로 시작합니다. 검사 결과·한계는 [BETA_RELEASE](BETA_RELEASE.md), [WEB_REVIEW](WEB_REVIEW.md), [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md)의 날짜·조건을 따릅니다.
 
 ### 향후 개발
 
-이번 목표인 소규모 학습용 베타의 기술 검증과 사용자 콘솔 확인은 완료했습니다. 자동 백업은 매일 04:00 KST·7일 초과분 정리·최근 유효 2개 보존·gzip:6 압축·SHA256·전체 해독·생성 전후 1GB 여유 검사를 운영에 적용했습니다. 2026-11-29 첫 실행·독립 복원·재부팅 유지에 이어 12월 1일 조사에서 11/30·12/01 정시 성공과 실제 재실행 후 서비스·DB 보존도 확인했습니다. 월초의 웹 차단은 vnStat DB 발행 주기 문제였고 저장 주기만 1분으로 수정했으며 보호 기준은 유지했습니다. [사건 보고서](INCIDENT_2026-12-01_API.md), [백업 절차](../server/ops/README.md#postgresql-백업과-복구-검사), [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md)를 따르며 서버 밖 비공개 사본·정기 독립 복구 확인은 계속 관리해야 합니다. 계정 시스템·완전한 위변조 검증·이중화·분석 서비스는 이번 범위에서 제외합니다. [TODO](TODO.md)와 [학습 로드맵](LEARNING_ROADMAP.md)의 향후 실습을 베타 필수 작업으로 확대하지 않습니다.
+기존 소규모 학습용 베타의 기술 검증과 사용자 콘솔 확인은 완료했습니다. 자동 백업은 매일 04:00 KST·7일 초과분 정리·최근 유효 2개 보존·gzip:6 압축·SHA256·전체 해독·생성 전후 1GB 여유 검사를 운영에 적용했습니다. 2026-11-29 첫 실행·독립 복원·재부팅 유지에 이어 12월 1일 조사에서 11/30·12/01 정시 성공과 실제 재실행 후 서비스·DB 보존도 확인했습니다. 월초의 웹 차단은 vnStat DB 발행 주기 문제였고 저장 주기만 1분으로 수정했으며 보호 기준은 유지했습니다. [사건 보고서](INCIDENT_2026-12-01_API.md), [백업 절차](../server/ops/README.md#postgresql-백업과-복구-검사), [CLOUD_DEPLOYMENT](CLOUD_DEPLOYMENT.md)를 따르며 서버 밖 비공개 사본·정기 독립 복구 확인은 계속 관리해야 합니다. 후속 승인한 분석 수집은 같은 기존 PostgreSQL과 읽기 전용 도구를 사용하며 새 유료 분석 플랫폼을 만들지 않습니다. 계정 시스템·완전한 위변조 검증·이중화·학습형 NPC는 여전히 별도 범위입니다. [TODO](TODO.md)와 [학습 로드맵](LEARNING_ROADMAP.md)의 향후 실습을 베타 필수 작업으로 확대하지 않습니다.

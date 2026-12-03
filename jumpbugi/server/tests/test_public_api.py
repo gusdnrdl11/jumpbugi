@@ -136,7 +136,7 @@ class PublicApiIntegrationTests(unittest.TestCase):
 
     def test_credentials_are_hashed_and_registration_and_private_history_require_owner(self):
         self.assertEqual(self.client.get("/api/health").json(),
-                         {"status": "ok", "database": "ok", "mode": "public"})
+                         {"status": "ok", "database": "ok", "mode": "public", "api_version": "0.2.0", "capabilities": ["offline_analysis_v1"]})
         response = self.register(self.player_id, "Changed Bugi")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(set(response.json()), {"player_id", "nickname", "created_at"})

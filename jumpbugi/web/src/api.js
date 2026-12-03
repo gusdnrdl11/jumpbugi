@@ -8,6 +8,9 @@ export const CLOUD_ORIGINS = Object.freeze([
 const CREDENTIAL_PREFIX = 'jumpbugi.web.v1.api-credential.';
 export const RETRY_BASE_MS = 5000;
 export const RETRY_MAX_MS = 60000;
+export const OFFLINE_ANALYSIS_MODE = 'offline_unverified';
+export const OFFLINE_ANALYSIS_CAPABILITY = 'offline_analysis_v1';
+const CAPTURE_ORIGINS_FIELD = '__capture_v1';
 
 const validationReasons = new Map([
   ['Result is outside the supported game bounds.', 'invalid_run'],
@@ -57,6 +60,9 @@ export class LocalServerSync {
     this.crypto = crypto;
     this.pendingKey = cloud ? CLOUD_PENDING_KEY : PENDING_KEY;
     this.statusKey = this.pendingKey + '.status';
+    this.captureKey = this.pendingKey + '.capture';
+    this.captures = new Map();
+    this.captureFailures = new Set();
     this.held = new Map();
     this.online = online;
     this.schedule = schedule.bind(globalThis);
@@ -111,6 +117,9 @@ export class LocalServerSync {
           this.held.set(run.run_id, { state: status.state, reason: status.reason, status: status.status });
         }
       }
+      if (this.cloud) {
+        for (const run of this.pending) this.captureFor(run);
+      }
       this.latestRunId = this.pending.at(-1)?.run_id ?? null;
     } catch { this.persistent = false; }
     if (this.cloud) {
@@ -159,6 +168,157 @@ export class LocalServerSync {
     return value;
   }
 
+  readCaptures() {
+    const captures = JSON.parse(this.storage?.getItem(this.captureKey) ?? '{}');
+    if (!captures || typeof captures !== 'object' || Array.isArray(captures)) throw new Error('Invalid capture metadata');
+    return captures;
+  }
+
+  validCapture(capture, run) {
+    return capture && capture.player_id === run.player_id
+      && ['online', OFFLINE_ANALYSIS_MODE].includes(capture.collection_mode);
+  }
+
+  captureEntryKey(id) { return this.captureKey + '.run.' + id; }
+  captureOriginKey(id) { return this.captureKey + '.origin.' + id; }
+
+  readCaptureItem(key) { return JSON.parse(this.storage?.getItem(key) ?? 'null'); }
+
+  removeCaptureItem(key) {
+    if (typeof this.storage?.removeItem === 'function') this.storage.removeItem(key);
+    else this.storage?.setItem(key, 'null');
+  }
+
+  readCaptureOrigins() {
+    const statuses = JSON.parse(this.storage?.getItem(this.statusKey) ?? '{}');
+    if (!statuses || typeof statuses !== 'object' || Array.isArray(statuses)) throw new Error('Invalid queue status');
+    const provenance = statuses[CAPTURE_ORIGINS_FIELD];
+    if (provenance === undefined) return { statuses, known: {} };
+    if (!provenance || provenance.version !== 1 || !provenance.known
+        || typeof provenance.known !== 'object' || Array.isArray(provenance.known)) throw new Error('Invalid capture provenance');
+    return { statuses, known: provenance.known };
+  }
+
+  holdCapture(run) {
+    this.captureFailures.add(run.run_id);
+    if (!this.held.has(run.run_id)) {
+      this.held.set(run.run_id, { state: 'rejected', reason: 'capture_unavailable', status: 0 });
+    }
+    this.persistStatuses();
+    this.diagnostic('run_held', { stage: 'capture', reason: 'capture_unavailable' });
+    return false;
+  }
+
+  captureFor(run) {
+    if (!this.cloud) return null;
+    try {
+      // Per-run keys are authoritative: different tabs writing different UUIDs
+      // cannot lose one another's modes through a shared-object read/write race.
+      const direct = this.readCaptureItem(this.captureEntryKey(run.run_id));
+      const origin = this.readCaptureItem(this.captureOriginKey(run.run_id));
+      if (origin !== null && (!origin || origin.version !== 1 || origin.player_id !== run.player_id)) {
+        return this.holdCapture(run);
+      }
+      if (direct !== null) {
+        if (!this.validCapture(direct, run)) return this.holdCapture(run);
+        this.captures.set(run.run_id, { ...direct });
+        return this.captureFailures.has(run.run_id) ? false : direct;
+      }
+      if (this.captures.has(run.run_id)) return this.captureFailures.has(run.run_id)
+        ? false : this.captures.get(run.run_id);
+      if (origin !== null) return this.holdCapture(run);
+      // Keep unmarked legacy queues compatible. Shared maps are retained as
+      // a compatibility mirror, never as the sole provenance of a new round.
+      const captures = this.readCaptures();
+      const { known } = this.readCaptureOrigins();
+      const stored = captures[run.run_id];
+      if (known[run.run_id] !== undefined && known[run.run_id] !== run.player_id) return this.holdCapture(run);
+      if (stored !== undefined) {
+        if (!this.validCapture(stored, run)) return this.holdCapture(run);
+        this.captures.set(run.run_id, { ...stored });
+      }
+      if (this.captureFailures.has(run.run_id)) return false;
+      if (known[run.run_id] !== undefined && !this.captures.has(run.run_id)) return this.holdCapture(run);
+      return this.captures.get(run.run_id) ?? null;
+    } catch {
+      this.persistent = false;
+      return this.holdCapture(run);
+    }
+  }
+
+  persistCapture(runId, capture) {
+    let captured = false, tracked = false;
+    try {
+      if (!this.storage) throw new Error('Capture storage unavailable');
+      const previous = this.readCaptureItem(this.captureEntryKey(runId));
+      if (previous !== null && (!this.validCapture(previous, capture)
+          || previous.collection_mode !== capture.collection_mode)) throw new Error('Conflicting capture metadata');
+      this.storage.setItem(this.captureEntryKey(runId), JSON.stringify(capture));
+      captured = true;
+    } catch { /* Still persist an independent per-run guard when mode storage fails. */ }
+    try {
+      if (!this.storage) throw new Error('Capture storage unavailable');
+      const previous = this.readCaptureItem(this.captureOriginKey(runId));
+      if (previous !== null && (!previous || previous.version !== 1 || previous.player_id !== capture.player_id)) {
+        throw new Error('Conflicting capture provenance');
+      }
+      this.storage.setItem(this.captureOriginKey(runId), JSON.stringify({ version: 1, player_id: capture.player_id }));
+      tracked = true;
+    } catch { /* A partial write must never make this new result look legacy. */ }
+    try {
+      const captures = this.readCaptures();
+      const previous = captures[runId];
+      if (previous !== undefined && (!this.validCapture(previous, capture)
+          || previous.collection_mode !== capture.collection_mode)) throw new Error('Conflicting capture mirror');
+      // Read and merge at write time so another tab/user's metadata survives.
+      captures[runId] = { ...capture };
+      this.storage?.setItem(this.captureKey, JSON.stringify(captures));
+    } catch { /* Preserve unknown mirror entries; canonical per-run keys remain authoritative. */ }
+    try {
+      if (!this.storage) throw new Error('Capture storage unavailable');
+      const { statuses, known } = this.readCaptureOrigins();
+      if (known[runId] !== undefined && known[runId] !== capture.player_id) throw new Error('Conflicting capture provenance');
+      known[runId] = capture.player_id;
+      statuses[CAPTURE_ORIGINS_FIELD] = { version: 1, known };
+      this.storage.setItem(this.statusKey, JSON.stringify(statuses));
+    } catch { /* Preserve the legacy status map if its optional mirror cannot be written. */ }
+    if (!captured || !tracked) {
+      this.persistent = false;
+      this.captureFailures.add(runId);
+      this.diagnostic('storage_failed', { stage: 'capture', reason: 'storage_unavailable' });
+      return false;
+    }
+    return true;
+  }
+
+  releaseCapture(run) {
+    try {
+      // A queue write may fail after an ACK. Keep its classification until the
+      // durable original has actually gone; otherwise reload could reroute it.
+      if (this.readQueue().some(item => item?.run_id === run.run_id)) return;
+      const direct = this.readCaptureItem(this.captureEntryKey(run.run_id));
+      const expected = this.captures.get(run.run_id);
+      if (direct === null || (this.validCapture(direct, run) && direct.collection_mode === expected?.collection_mode)) {
+        this.removeCaptureItem(this.captureEntryKey(run.run_id));
+        const origin = this.readCaptureItem(this.captureOriginKey(run.run_id));
+        if (origin?.version === 1 && origin.player_id === run.player_id) this.removeCaptureItem(this.captureOriginKey(run.run_id));
+      }
+      const captures = this.readCaptures();
+      if (this.validCapture(captures[run.run_id], run)) {
+        delete captures[run.run_id];
+        this.storage?.setItem(this.captureKey, JSON.stringify(captures));
+      }
+      const { statuses, known } = this.readCaptureOrigins();
+      if (known[run.run_id] === run.player_id) {
+        delete known[run.run_id];
+        statuses[CAPTURE_ORIGINS_FIELD] = { version: 1, known };
+        this.storage?.setItem(this.statusKey, JSON.stringify(statuses));
+      }
+      this.captures.delete(run.run_id);
+      this.captureFailures.delete(run.run_id);
+    } catch { this.persistent = false; }
+  }
+
   persist(acknowledged = null) {
     try {
       if (!this.storage) this.persistent = false;
@@ -167,6 +327,8 @@ export class LocalServerSync {
         // unchanged payload may be removed; loading an old queue never trims it.
         const kept = this.readQueue().filter(item => !acknowledged || !item || !sameRun(acknowledged, item));
         for (const run of this.pending) {
+          const capture = this.captures.get(run.run_id);
+          if (capture && !this.persistCapture(run.run_id, capture)) this.holdCapture(run);
           if ((!acknowledged || !sameRun(acknowledged, run))
               && !kept.some(item => item?.player_id === run.player_id && item?.run_id === run.run_id)) kept.push(run);
         }
@@ -296,7 +458,20 @@ export class LocalServerSync {
       return null;
     }
     const round = { runId, started: null };
+    const previous = this.activeRun;
+    if (previous && !queued.has(previous.runId)) this.releaseCapture({ run_id: previous.runId, ...this.identity });
     this.activeRun = round;
+    const capture = { player_id: this.identity.player_id,
+      collection_mode: this.online ? 'online' : OFFLINE_ANALYSIS_MODE };
+    this.captures.set(runId, capture);
+    this.persistCapture(runId, capture);
+    if (!this.online) {
+      // Capture the mode before gameplay, never after a server rejection. Keep
+      // the existing result/queue payload untouched for historical retries.
+      round.started = Promise.resolve(false);
+      this.runStarts.set(runId, round.started);
+      return runId;
+    }
     round.started = (async () => {
       try {
         if (this.registeredNickname !== this.identity.nickname) await this.registerIdentity();
@@ -326,6 +501,7 @@ export class LocalServerSync {
     if (!this.pending.some(item => item.run_id === run.run_id)) {
       if (this.pending.filter(item => !this.held.has(item.run_id)).length >= MAX_PENDING_RUNS) {
         this.runStarts.delete(run.run_id);
+        if (this.captures.has(run.run_id)) this.releaseCapture(run);
         this.localOnlyCount++;
         this.state = 'error';
         this.error = '전송 대기열이 가득 찼습니다.';
@@ -336,6 +512,7 @@ export class LocalServerSync {
       }
       // Persist the exact run_id and payload before making any network request.
       this.pending.push({ ...run });
+      if (this.captureFailures.has(run.run_id)) this.holdCapture(run);
       this.persist();
     }
     return this.retry();
@@ -401,6 +578,7 @@ export class LocalServerSync {
   async flush() {
     const deferred = new Set();
     let newlyRejected = false;
+    let analysisSupport;
     try {
       if (!this.cloud || this.registeredNickname !== this.identity.nickname) await this.registerIdentity();
       do {
@@ -410,8 +588,31 @@ export class LocalServerSync {
           // An unsuccessful start is never invented later during retries. A lost
           // response may still have reached the server, so let the result decide.
           if (this.runStarts.has(run.run_id)) await this.runStarts.get(run.run_id);
+          const capture = this.captureFor(run);
+          if (capture === false) { newlyRejected = true; continue; }
+          const offlineAnalysis = capture?.collection_mode === OFFLINE_ANALYSIS_MODE;
+          if (offlineAnalysis) {
+            if (analysisSupport === undefined) {
+              try {
+                const health = await this.request('/api/health');
+                analysisSupport = health.api_version === '0.2.0'
+                  && Array.isArray(health.capabilities) && health.capabilities.includes(OFFLINE_ANALYSIS_CAPABILITY);
+              } catch (error) {
+                if (error.status !== 404) throw error;
+                analysisSupport = false;
+              }
+            }
+            if (!analysisSupport) {
+              // A rollout/rollback or older server must not turn a valid
+              // offline original into a permanent unknown-field rejection.
+              deferred.add(run.run_id);
+              this.diagnostic('run_deferred', { stage: 'capability', reason: 'capability_unavailable' });
+              continue;
+            }
+          }
           let saved;
-          try { saved = await this.request('/api/runs', 'POST', run); }
+          try { saved = await this.request('/api/runs', 'POST', offlineAnalysis
+            ? { ...run, collection_mode: OFFLINE_ANALYSIS_MODE } : run); }
           catch (error) {
             if (![409, 422, 413].includes(error.status)) throw error;
             if (error.reason === 'elapsed_time') {
@@ -432,7 +633,11 @@ export class LocalServerSync {
             this.runStarts.delete(run.run_id);
             continue;
           }
-          if (!sameRun(run, saved)) {
+          const matchingMode = offlineAnalysis ? saved.collection_mode === OFFLINE_ANALYSIS_MODE
+            && saved.verification_status === 'unverified_offline'
+            && saved.ranking_eligible === false && saved.prize_eligible === false
+            : saved.collection_mode === undefined || saved.collection_mode === 'online';
+          if (!sameRun(run, saved) || !matchingMode) {
             throw new Error('서버 저장 응답이 다릅니다.');
           }
           this.pending.splice(this.pending.indexOf(run), 1);
@@ -441,6 +646,7 @@ export class LocalServerSync {
           if (run.run_id === this.latestRunId) newlyRejected = false;
           this.persist(run);
           this.persistStatuses(run.run_id);
+          if (capture) this.releaseCapture(run);
         }
         if (this.registeredNickname !== this.identity.nickname) continue;
         const board = await this.request('/api/leaderboard?limit=5');

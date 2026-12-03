@@ -57,7 +57,7 @@ class ApiIntegrationTests(unittest.TestCase):
         return body
 
     def test_health_static_mount_and_registration_idempotency(self):
-        self.assertEqual(self.client.get("/api/health").json(), {"status": "ok", "database": "ok"})
+        self.assertEqual(self.client.get("/api/health").json(), {"status": "ok", "database": "ok", "api_version": "0.2.0", "capabilities": []})
         page = self.client.get("/")
         self.assertEqual(page.status_code, 200)
         self.assertIn("canvas", page.text)

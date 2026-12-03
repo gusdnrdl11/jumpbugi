@@ -13,12 +13,13 @@ const response = (value, status = 200) => ({ ok: status < 400, status,
   json: async () => structuredClone(value) });
 
 function server() {
-  const api = { players: new Map(), starts: new Map(), rows: new Map(), calls: [], failResults: false };
+  const api = { players: new Map(), starts: new Map(), rows: new Map(), analysis: new Map(), calls: [], failResults: false };
   api.fetch = async (url, options) => {
     const path = new URL(url).pathname;
     const body = options.body ? JSON.parse(options.body) : undefined;
     const bearer = options.headers?.Authorization;
     api.calls.push({ path, body: structuredClone(body), bearer });
+    if (path === '/api/health') return response({ api_version: '0.2.0', capabilities: ['offline_analysis_v1'] });
     if (path === '/api/players') {
       assert.equal(Object.hasOwn(body, 'browser_id'), false, 'Browser ID stays local');
       const old = api.players.get(body.player_id);
@@ -33,6 +34,13 @@ function server() {
     }
     if (path === '/api/runs') {
       if (api.failResults) throw new TypeError('Network interrupted');
+      if (body.collection_mode === 'offline_unverified') {
+        assert.equal(api.starts.has(body.run_id), false);
+        const { collection_mode, ...run } = body;
+        if (api.analysis.has(run.run_id)) assert.deepEqual(api.analysis.get(run.run_id), run);
+        api.analysis.set(run.run_id, run);
+        return response({ ...body, verification_status: 'unverified_offline', ranking_eligible: false, prize_eligible: false }, 201);
+      }
       if (api.starts.get(body.run_id) !== body.player_id) {
         return response({ detail: 'A valid server run start is required.' }, 422);
       }
@@ -60,7 +68,7 @@ async function run(store, client, score = 1) {
   return store.recordRun({ run_id, score, survival_time: score, death_obstacle: 'sj.png' });
 }
 
-test('offline nickname switch preserves old pending owner and holds a new unverified round under B after reload', async t => {
+test('offline nickname switch preserves A pending ownership and sends B only to unverified analysis after reload', async t => {
   const storage = new MemoryStorage();
   const store = new PlayerStore(storage);
   const api = server();
@@ -91,10 +99,11 @@ test('offline nickname switch preserves old pending owner and holds a new unveri
   await restored.setOnline(true);
   assert.deepEqual(api.rows.get(previous.run_id), previous);
   assert.equal(api.rows.has(next.run_id), false, 'No server start is fabricated for the offline round');
+  assert.deepEqual(api.analysis.get(next.run_id), next);
   assert.equal(api.players.get(a.player_id).nickname, a.nickname);
   assert.equal(api.players.get(b.player_id).nickname, b.nickname);
-  assert.deepEqual(JSON.parse(storage.getItem(CLOUD_PENDING_KEY)), [next]);
-  assert.equal(restored.snapshot.rejectedCount, 1);
+  assert.deepEqual(JSON.parse(storage.getItem(CLOUD_PENDING_KEY)), []);
+  assert.equal(restored.snapshot.rejectedCount, 0);
   const registration = api.calls.findIndex(call => call.path === '/api/players' && call.body.player_id === b.player_id);
   const submission = api.calls.findIndex(call => call.path === '/api/runs' && call.body.run_id === next.run_id);
   assert.ok(registration >= 0 && submission > registration);

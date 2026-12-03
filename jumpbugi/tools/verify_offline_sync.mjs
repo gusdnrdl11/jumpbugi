@@ -41,7 +41,7 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=u
   '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 
 function fakeApi() {
-  return { players: new Map(), starts: new Map(), runs: new Map(), runAttempts: new Map(),
+  return { players: new Map(), starts: new Map(), runs: new Map(), analysis: new Map(), claims: new Map(), runAttempts: new Map(),
     insertions: new Map(), events: [], offline: false, unavailable: false,
     loseNextResultResponse: false };
 }
@@ -119,6 +119,11 @@ async function connect(browser, result, server) {
       }
       const body = request.postData === undefined ? undefined : JSON.parse(request.postData);
       const bearer = Object.entries(request.headers).find(([key]) => key.toLowerCase() === 'authorization')?.[1];
+      if (address.pathname === '/api/health' && request.method === 'GET') {
+        await fulfill(requestId, 200, { status: 'ok', database: 'ok', mode: 'public',
+          api_version: '0.2.0', capabilities: ['offline_analysis_v1'] }, 'application/json', true);
+        return;
+      }
       if (address.pathname === '/api/players' && request.method === 'POST') {
         assert.match(bearer ?? '', /^Bearer [a-f0-9]{64}$/);
         const existing = server.players.get(body.player_id);
@@ -130,6 +135,8 @@ async function connect(browser, result, server) {
       }
       if (address.pathname === '/api/run-start' && request.method === 'POST') {
         assert.equal(server.players.get(body.player_id)?.bearer, bearer, 'Start follows acknowledged registration');
+        assert.notEqual(server.claims.get(body.run_id), 'offline_unverified');
+        server.claims.set(body.run_id, 'online');
         if (!server.starts.has(body.run_id)) server.starts.set(body.run_id, { player_id: body.player_id, started_at: new Date().toISOString() });
         server.events.push({ method: 'POST', path: address.pathname, status: 200 });
         await fulfill(requestId, 200, { run_id: body.run_id, ...server.starts.get(body.run_id) }, 'application/json', true);
@@ -138,6 +145,26 @@ async function connect(browser, result, server) {
       if (address.pathname === '/api/runs' && request.method === 'POST') {
         assert.equal(server.players.get(body.player_id)?.bearer, bearer, 'Result follows acknowledged registration');
         server.runAttempts.set(body.run_id, (server.runAttempts.get(body.run_id) ?? 0) + 1);
+        if (body.collection_mode === 'offline_unverified') {
+          assert.equal(server.starts.has(body.run_id), false, 'Offline analysis has no online start');
+          assert.equal(server.runs.has(body.run_id), false, 'Offline analysis is absent from official runs');
+          assert.notEqual(server.claims.get(body.run_id), 'online', 'An online attempt cannot fall back to analysis');
+          server.claims.set(body.run_id, 'offline_unverified');
+          const { collection_mode, ...run } = body;
+          const previous = server.analysis.get(run.run_id);
+          if (previous) assert.deepEqual(previous, run, 'An analysis retry preserves the original fields');
+          else {
+            server.analysis.set(run.run_id, structuredClone(run));
+            server.insertions.set(run.run_id, (server.insertions.get(run.run_id) ?? 0) + 1);
+          }
+          const status = previous ? 200 : 201;
+          server.events.push({ method: 'POST', path: address.pathname, status });
+          await fulfill(requestId, status, { ...body, verification_status: 'unverified_offline',
+            ranking_eligible: false, prize_eligible: false }, 'application/json', true);
+          return;
+        }
+        assert.notEqual(server.claims.get(body.run_id), 'offline_unverified');
+        server.claims.set(body.run_id, 'online');
         const existing = server.runs.get(body.run_id);
         if (existing) {
           assert.deepEqual(existing, body, 'A retry preserves the exact submitted payload');
@@ -325,6 +352,16 @@ async function assertSaved(client, server, run) {
   assert.equal(await client.evaluate(hasInternalMessage), false, 'Internal transmission details stay out of the UI');
 }
 
+async function assertAnalysisSaved(client, server, run) {
+  await client.until(`${healthy} && ${state}.lastSavedRunId===${JSON.stringify(run.run_id)}`, 12000);
+  assert.equal(server.insertions.get(run.run_id), 1, 'Exactly one analysis insertion per round');
+  assert.deepEqual(server.analysis.get(run.run_id), run, 'Analysis keeps the original local payload');
+  assert.equal(server.runs.has(run.run_id), false, 'Analysis never enters official runs');
+  assert.equal(server.starts.has(run.run_id), false, 'No late online start is created');
+  assert.equal(await client.evaluate(`${queue}.some(run=>run.run_id===${JSON.stringify(run.run_id)})`), false);
+  assert.equal(await client.evaluate(hasInternalMessage), false);
+}
+
 try {
   for (const browser of browsers) {
     const result = { name: browser.name, checks: [], screenshots: [], errors: [],
@@ -419,22 +456,38 @@ try {
       assert.equal(await client.evaluate(statusText), '');
       result.checks.push('A server commit followed by response loss retries the exact run_id/payload and inserts one row');
 
-      result.stage = 'permanent offline-start rejection is preserved and not retried';
+      result.stage = 'new wholly offline result automatically enters unverified analysis';
+      const beforeAnalysis = bestBoard(server);
       await client.setOnline(false);
       await playStart(client, browser, server, false);
       const fifth = await finishRun(client, 4); remember(fifth);
       assert.equal(server.starts.has(fifth.run_id), false, 'No server start is invented for a wholly offline round');
       await client.setOnline(true);
+      await assertAnalysisSaved(client, server, fifth);
+      assert.deepEqual(bestBoard(server), beforeAnalysis, 'Analysis does not change the official ranking');
+      assert.equal(await client.evaluate(statusText), '');
+      result.checks.push('A new wholly offline round automatically saves as unverified analysis with original UUID/name/payload and no official ranking entry');
+
+      result.stage = 'restored legacy unmarked rejection is preserved and not reclassified';
+      // Explicitly restore a legacy fixture without capture metadata. This is
+      // not a newly played round and must never be relabeled by the new code.
+      const legacy = { ...fifth, run_id: (await import('node:crypto')).randomUUID() };
+      remember(legacy);
+      await client.evaluate(`localStorage.setItem(${JSON.stringify(resultsKey)}, JSON.stringify([...${localRuns}, ${JSON.stringify(legacy)}]));
+        localStorage.setItem(${JSON.stringify(pendingKey)}, JSON.stringify([${JSON.stringify(legacy)}]));`);
+      await client.send('Page.reload', { ignoreCache: true });
+      await client.until(`window.__JUMPBUGI__?.phase==='ready'`, 30000);
       await client.until(`${state}.rejectedCount===1 && ${state}.retryableCount===0`, 12000);
-      assert.equal(server.runAttempts.get(fifth.run_id), 1);
-      assert.deepEqual(await client.evaluate(queue), [fifth]);
+      assert.equal(server.runAttempts.get(legacy.run_id), 1);
+      assert.equal(server.analysis.has(legacy.run_id), false);
+      assert.deepEqual(await client.evaluate(queue), [legacy]);
       assert.equal(await client.evaluate(hasInternalMessage), false);
       await client.screenshot('permanent-local-record');
       await client.until(`${state}.state!=='syncing' && ${state}.state!=='idle'`);
       await client.evaluate(`document.querySelector('#server-retry-button').click()`);
       await client.until(`${state}.state!=='syncing'`);
       await delay(100);
-      assert.equal(server.runAttempts.get(fifth.run_id), 1, 'Manual refresh does not resubmit a permanent rejection');
+      assert.equal(server.runAttempts.get(legacy.run_id), 1, 'Manual refresh does not resubmit a permanent rejection');
       assert.equal(await client.evaluate(statusText), '',
         'A healthy manual refresh clears the old failure notice while keeping rejected history');
       const boardRequests = result.board_requests;
@@ -442,21 +495,21 @@ try {
       await client.until(`window.__JUMPBUGI__?.phase==='ready' && ${state}.rejectedCount===1 && ${state}.retryableCount===0 && ${state}.state!=='syncing' && ${state}.state!=='idle'`, 30000);
       await waitNode(() => result.board_requests > boardRequests);
       await delay(5500);
-      assert.equal(server.runAttempts.get(fifth.run_id), 1, 'Reload and the initial retry window do not resubmit the permanent rejection');
+      assert.equal(server.runAttempts.get(legacy.run_id), 1, 'Reload and the initial retry window do not resubmit the permanent rejection');
       assert.equal(await client.evaluate(statusText), '',
         'Reload with preserved rejected history has no healthy-connection status notice');
-      assert.deepEqual(await client.evaluate(queue), [fifth]);
-      assert.equal(await client.evaluate(`${localRuns}.some(run=>run.run_id===${JSON.stringify(fifth.run_id)})`), true);
-      result.checks.push('A missing-start 422 keeps the exact local/pending record and persists terminal status across manual refresh and reload without a retry loop');
+      assert.deepEqual(await client.evaluate(queue), [legacy]);
+      assert.equal(await client.evaluate(`${localRuns}.some(run=>run.run_id===${JSON.stringify(legacy.run_id)})`), true);
+      result.checks.push('A restored unmarked missing-start legacy fixture keeps its original queue/status across refresh/reload, with no analysis reclassification or retry loop');
 
       result.stage = 'new valid round is not blocked by permanent history';
       await playStart(client, browser, server);
-      const sixth = await finishRun(client, 5); remember(sixth);
+      const sixth = await finishRun(client, 6); remember(sixth);
       await assertSaved(client, server, sixth);
-      assert.equal(server.runAttempts.get(fifth.run_id), 1);
+      assert.equal(server.runAttempts.get(legacy.run_id), 1);
       assert.equal(await client.evaluate(`${state}.rejectedCount`), 1);
-      assert.deepEqual(await client.evaluate(queue), [fifth]);
-      assert.equal(await client.evaluate(`${localRuns}.length`), 6);
+      assert.deepEqual(await client.evaluate(queue), [legacy]);
+      assert.equal(await client.evaluate(`${localRuns}.length`), 7);
       assert.equal(server.runs.size, 5);
       assert.ok([...server.insertions.values()].every(value => value === 1));
       assert.equal(await client.evaluate(hasInternalMessage), false);
@@ -477,36 +530,39 @@ try {
       assert.notEqual(offlineUser.player_id, identity.player_id);
       assert.equal(await client.evaluate(`document.querySelector('#ranking-best').textContent`), '기록 없음');
       await playStart(client, browser, server, false);
-      const seventh = await finishRun(client, 6); remember(seventh);
+      const seventh = await finishRun(client, 7); remember(seventh);
       assert.equal(seventh.player_id, offlineUser.player_id);
       assert.equal(seventh.nickname, '오프부기');
-      assert.deepEqual(await client.evaluate(queue), [fifth, seventh]);
+      assert.deepEqual(await client.evaluate(queue), [legacy, seventh]);
       await client.close(); client = null;
       client = await connect(browser, result, server);
       await client.send('Page.navigate', { url: pages.href });
       await client.until(`window.__JUMPBUGI__?.phase==='ready' && ${state}.offline`, 30000);
       assert.deepEqual(await client.evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(identityKey)}))`), offlineUser);
       assert.equal(await client.evaluate(`JSON.parse(localStorage.getItem('jumpbugi.web.v1.browser-id'))`), browserId);
-      assert.deepEqual(await client.evaluate(queue), [fifth, seventh]);
+      assert.deepEqual(await client.evaluate(queue), [legacy, seventh]);
       const reconnect = server.events.length;
       await client.setOnline(true);
-      await client.until(`${healthy} && ${state}.rejectedCount===2`);
+      await client.until(`${healthy} && ${state}.rejectedCount===1`);
+      await assertAnalysisSaved(client, server, seventh);
       const events = server.events.slice(reconnect);
       assert.ok(events.findIndex(event => event.path === '/api/players' && event.nickname === '오프부기')
         < events.findIndex(event => event.path === '/api/runs'), 'New registration precedes the offline result submission');
       assert.equal(server.runs.has(seventh.run_id), false);
       assert.equal(server.starts.has(seventh.run_id), false);
       assert.equal(server.runAttempts.get(seventh.run_id), 1);
-      assert.deepEqual(await client.evaluate(queue), [fifth, seventh]);
+      assert.deepEqual(await client.evaluate(queue), [legacy]);
+      assert.deepEqual(server.analysis.get(seventh.run_id), seventh);
       assert.deepEqual(bestBoard(server), previousBoard, 'A/B rankings are unchanged by the new offline user');
       assert.equal(server.players.get(identity.player_id).nickname, identity.nickname);
       assert.equal(server.players.get(replacement.player_id).nickname, currentNickname);
       assert.equal(await client.evaluate(`document.documentElement.scrollWidth<=innerWidth`), true);
       await client.screenshot('separate-offline-user');
-      result.checks.push('A fully offline new UUID and its result survive browser exit/reopen; registration precedes submission, missing-start stays local and previous users rankings remain unchanged');
+      result.checks.push('A fully offline new UUID/result survive browser exit/reopen; registration precedes analysis upload, original owner stays intact and prior official rankings stay unchanged');
       assert.deepEqual(result.errors, []);
       result.mock_saved_rows = server.runs.size;
-      result.mock_permanent_records = 2;
+      result.mock_analysis_rows = server.analysis.size;
+      result.mock_permanent_records = 1;
       result.profile_restarts = 2;
       result.stage = 'passed';
     } catch (error) {

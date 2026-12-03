@@ -21,6 +21,9 @@ def verify(root):
     app = (web / 'src/app.js').read_text(encoding='utf-8')
     index = (web / 'index.html').read_text(encoding='utf-8')
     server = ast.parse((root / 'server/main.py').read_text(encoding='utf-8'))
+    constants = {target.id: node.value.value for node in server.body
+                 if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant)
+                 for target in node.targets if isinstance(target, ast.Name)}
     errors = []
 
     def require(condition, message):
@@ -43,10 +46,16 @@ def verify(root):
                  and node.left.attr == 'game_version' and len(node.ops) == 1
                  and isinstance(node.ops[0], ast.NotEq) and isinstance(node.comparators[0], ast.Constant)]
     require(supported == [game_version], 'Server validator does not accept this web game version; update the compatible backend first.')
-    versions = [keyword.value.value for node in ast.walk(server)
+    versions = [(keyword.value.value if isinstance(keyword.value, ast.Constant)
+                 else constants.get(keyword.value.id)) for node in ast.walk(server)
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'FastAPI'
-                for keyword in node.keywords if keyword.arg == 'version' and isinstance(keyword.value, ast.Constant)]
+                for keyword in node.keywords if keyword.arg == 'version'
+                and isinstance(keyword.value, (ast.Constant, ast.Name))]
     require(versions == [release.get('api_version')], 'FastAPI version differs from release metadata.')
+    require(release.get('required_capabilities') == ['offline_analysis_v1']
+            and constants.get('OFFLINE_CAPABILITY') == 'offline_analysis_v1'
+            and "OFFLINE_ANALYSIS_CAPABILITY = 'offline_analysis_v1'" in api,
+            'Web/backend offline analysis capability contract differs.')
     require(f"CLOUD_API_BASE = '{API}'" in api, 'Web API target differs from the official Oracle address.')
     marker = release.get('release')
     require(isinstance(marker, str) and bool(re.fullmatch(r'[a-zA-Z0-9._-]+', marker)), 'Invalid web release marker.')

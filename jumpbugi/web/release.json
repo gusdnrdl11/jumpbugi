@@ -1,10 +1,11 @@
 {
   "repository": "gusdnrdl11/jumpbugi",
   "channel": "web",
-  "release": "20261202-identity-1",
-  "version": "0.1.0",
+  "release": "20261203-offline-analysis-1",
+  "version": "0.2.0",
   "game_version": "0.1.0",
-  "api_version": "0.1.0",
+  "api_version": "0.2.0",
+  "required_capabilities": ["offline_analysis_v1"],
   "pages_url": "https://gusdnrdl11.github.io/jumpbugi/",
   "api_base": "https://140.83.82.104"
 }

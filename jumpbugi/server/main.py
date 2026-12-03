@@ -8,14 +8,16 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 from threading import Lock
 import time
-from typing import Annotated, Literal
+from typing import Annotated, Callable, Literal
 from unicodedata import category
 from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -35,6 +37,9 @@ Version = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, 
 UNAVAILABLE = "Local database is unavailable."
 MAX_BODY_BYTES = 4096
 MAX_RUN_AGE = timedelta(days=7)
+API_VERSION = "0.2.0"
+OFFLINE_CAPABILITY = "offline_analysis_v1"
+MIN_OFFLINE_FREE_BYTES = 1_000_000_000
 OBSTACLES = frozenset({
     "hsucat.png", "chicken.png", "sj.png", "hsucat_run.png", "hsucat_crouch.png",
     "hsucat_book.png", "chicken_white_ground", "chicken_brown_ground",
@@ -211,6 +216,10 @@ class RunInput(InputModel):
         return value
 
 
+class OfflineRunInput(RunInput):
+    collection_mode: Literal["offline_unverified"]
+
+
 def validate_public_run(run: RunInput, now: datetime):
     """Reject impossible aggregates; this deliberately is not a game replay verifier."""
     elapsed = run.survival_time
@@ -227,11 +236,16 @@ def validate_public_run(run: RunInput, now: datetime):
 
 
 def create_app(database_url: str | None = None, *, public_mode: bool | None = None,
-               allowed_origins: list[str] | None = None) -> FastAPI:
+               allowed_origins: list[str] | None = None,
+               offline_analysis_enabled: bool | None = None,
+               offline_disk_free: Callable[[], int] | None = None) -> FastAPI:
     public = os.environ.get("JUMPBUGI_PUBLIC", "0") == "1" if public_mode is None else public_mode
     origins = public_origins(",".join(allowed_origins) if allowed_origins is not None
                              else os.environ.get("JUMPBUGI_ALLOWED_ORIGINS", "")) if public else []
     url = os.environ.get("DATABASE_URL") if database_url is None else database_url
+    offline_enabled = (os.environ.get("JUMPBUGI_OFFLINE_ANALYSIS", "1") == "1"
+                       if offline_analysis_enabled is None else offline_analysis_enabled)
+    disk_free = offline_disk_free or (lambda: shutil.disk_usage("/").free)
     schema = (SERVER_DIR / "schema.sql").read_text(encoding="utf-8")
     initialized = False
 
@@ -264,7 +278,7 @@ def create_app(database_url: str | None = None, *, public_mode: bool | None = No
             pass
         yield
 
-    app = FastAPI(title="Jump Bugi API", version="0.1.0", lifespan=lifespan,
+    app = FastAPI(title="Jump Bugi API", version=API_VERSION, lifespan=lifespan,
                   docs_url=None if public else "/docs", redoc_url=None if public else "/redoc",
                   openapi_url=None if public else "/openapi.json", redirect_slashes=not public)
     if public:
@@ -295,8 +309,62 @@ def create_app(database_url: str | None = None, *, public_mode: bool | None = No
             raise HTTPException(401, "Browser credential does not match this player.",
                                 headers={"WWW-Authenticate": "Bearer"})
 
+    def reserve_route(player_id, run_id, mode, request):
+        """Commit an authenticated immutable route before result validation.
+
+        This separate transaction intentionally survives a later HTTPException.
+        The UUID primary key serializes both ingestion routes and all retries.
+        """
+        with database() as connection:
+            authorize(connection, player_id, request)
+            for table in ("runs", "run_starts"):
+                # table is a fixed literal from this tuple, never request input.
+                row = connection.execute(
+                    f"SELECT player_id FROM {table} WHERE run_id = %s", (run_id,),
+                ).fetchone()
+                if row is not None and (mode != "online" or row["player_id"] != player_id):
+                    raise HTTPException(409, "Run ID already belongs to a different collection route.")
+            connection.execute(
+                "INSERT INTO run_ingest_registry (run_id, player_id, collection_mode) "
+                # Cover both the PK and the composite FK-target unique index;
+                # simultaneous identical reservations may conflict with either.
+                "VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+                (run_id, player_id, mode),
+            )
+            row = connection.execute(
+                "SELECT player_id, collection_mode FROM run_ingest_registry WHERE run_id = %s FOR UPDATE",
+                (run_id,),
+            ).fetchone()
+            if row is None or row["player_id"] != player_id or row["collection_mode"] != mode:
+                raise HTTPException(409, "Run ID already belongs to a different collection route.")
+
+    def reserve_invalid_online(request, body):
+        # Malformed inputs must not let a known, owned online UUID later switch
+        # to offline. Unidentifiable or unauthenticated junk creates no DB rows.
+        if not public or request.url.path not in {"/api/runs", "/api/run-start"} or not isinstance(body, dict):
+            return
+        if request.url.path == "/api/runs" and body.get("collection_mode") == "offline_unverified":
+            return
+        try:
+            credential(request)
+            player_id = UUID(body["player_id"]) if isinstance(body.get("player_id"), str) else None
+            run_id = UUID(body["run_id"]) if isinstance(body.get("run_id"), str) else None
+            if player_id is None or run_id is None:
+                return
+        except (HTTPException, KeyError, ValueError):
+            return
+        reserve_route(player_id, run_id, "online", request)
+
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request, exc):
+        try:
+            await run_in_threadpool(reserve_invalid_online, request, exc.body)
+        except HTTPException as error:
+            if error.status_code not in {401, 403}:
+                # Fail closed when an authenticated reservation cannot be made;
+                # do not report a terminal validation result without its guard.
+                return JSONResponse(status_code=error.status_code, content={"detail": error.detail},
+                                    headers=error.headers)
         # JSONResponse cannot encode NaN/Infinity even when they occur in rejected
         # input. Report locations and messages without echoing untrusted values.
         return JSONResponse(status_code=422, content={"detail": [
@@ -308,7 +376,9 @@ def create_app(database_url: str | None = None, *, public_mode: bool | None = No
     def health():
         with database() as connection:
             connection.execute("SELECT 1").fetchone()
-        return {"status": "ok", "database": "ok", **({"mode": "public"} if public else {})}
+        return {"status": "ok", "database": "ok", **({"mode": "public"} if public else {}),
+                "api_version": API_VERSION,
+                "capabilities": [OFFLINE_CAPABILITY] if public and offline_enabled else []}
 
     @app.post("/api/players", status_code=201)
     def register_player(player: PlayerInput, response: Response, request: Request):
@@ -337,6 +407,7 @@ def create_app(database_url: str | None = None, *, public_mode: bool | None = No
     def start_run(start: RunStartInput, response: Response, request: Request):
         if not public:
             raise HTTPException(404, "Not found.")
+        reserve_route(start.player_id, start.run_id, "online", request)
         with database() as connection:
             authorize(connection, start.player_id, request)
             row = connection.execute(
@@ -355,8 +426,12 @@ def create_app(database_url: str | None = None, *, public_mode: bool | None = No
         return {"run_id": row["run_id"], "started_at": row["started_at"]}
 
     @app.post("/api/runs", status_code=201)
-    def record_run(run: RunInput, response: Response, request: Request):
+    def record_run(run: RunInput | OfflineRunInput, response: Response, request: Request):
+        if isinstance(run, OfflineRunInput):
+            return record_offline_run(run, response, request)
         values = run.model_dump()
+        if public:
+            reserve_route(run.player_id, run.run_id, "online", request)
         with database() as connection:
             authorize(connection, run.player_id, request)
             existing = connection.execute(
@@ -390,6 +465,13 @@ def create_app(database_url: str | None = None, *, public_mode: bool | None = No
                     values,
                 ).fetchone()
                 if row is not None:
+                    if public:
+                        connection.execute(
+                            "UPDATE run_ingest_registry SET verified_at = clock_timestamp(), "
+                            "validation_policy = 'public-aggregate-v1' WHERE run_id = %s "
+                            "AND player_id = %s AND collection_mode = 'online'",
+                            (run.run_id, run.player_id),
+                        )
                     return row
                 # Another request may have committed the same ID after the SELECT.
                 existing = connection.execute(
@@ -399,6 +481,69 @@ def create_app(database_url: str | None = None, *, public_mode: bool | None = No
                 raise HTTPException(409, "Run ID already belongs to a different result.")
             response.status_code = 200
             return existing
+
+    def record_offline_run(run, response, request):
+        if not public:
+            raise HTTPException(404, "Not found.")
+        if not offline_enabled:
+            # Safe operational rollback keeps all registry-aware online guards.
+            # A pre-feature binary must not run after offline UUIDs are claimed.
+            raise HTTPException(503, "Offline analysis collection is temporarily unavailable.")
+        values = run.model_dump()
+        # A successful stored original must remain acknowledgeable even if new
+        # analytics admission is paused for disk pressure. Authenticate first.
+        with database() as connection:
+            authorize(connection, run.player_id, request)
+            existing = connection.execute(
+                "SELECT * FROM offline_analysis_runs WHERE run_id = %s", (run.run_id,),
+            ).fetchone()
+        if existing is not None:
+            if any(existing[key] != value for key, value in values.items()):
+                raise HTTPException(409, "Run ID already belongs to a different result.")
+            response.status_code = 200
+            return {**existing, "verification_status": "unverified_offline",
+                    "ranking_eligible": False, "prize_eligible": False}
+
+        def require_headroom():
+            try:
+                free = disk_free()
+            except OSError:
+                free = -1
+            if not isinstance(free, int) or isinstance(free, bool) or free < MIN_OFFLINE_FREE_BYTES:
+                raise HTTPException(503, "Offline analysis collection is temporarily unavailable.")
+
+        require_headroom()
+        reserve_route(run.player_id, run.run_id, "offline_unverified", request)
+        with database() as connection:
+            authorize(connection, run.player_id, request)
+            existing = connection.execute(
+                "SELECT * FROM offline_analysis_runs WHERE run_id = %s", (run.run_id,),
+            ).fetchone()
+            if existing is None:
+                require_headroom()
+                now = connection.execute("SELECT clock_timestamp() AS now").fetchone()["now"]
+                # Only server start/elapsed proof is unavailable. The same
+                # aggregate, version, field and seven-day checks still apply.
+                validate_public_run(run, now)
+                row = connection.execute(
+                    "INSERT INTO offline_analysis_runs (player_id, nickname, run_id, score, survival_time, "
+                    "game_version, played_at, death_obstacle, max_speed, device_type, collection_mode) "
+                    "VALUES (%(player_id)s, %(nickname)s, %(run_id)s, %(score)s, %(survival_time)s, "
+                    "%(game_version)s, %(played_at)s, %(death_obstacle)s, %(max_speed)s, "
+                    "%(device_type)s, %(collection_mode)s) ON CONFLICT (run_id) DO NOTHING RETURNING *",
+                    values,
+                ).fetchone()
+                if row is not None:
+                    return {**row, "verification_status": "unverified_offline",
+                            "ranking_eligible": False, "prize_eligible": False}
+                existing = connection.execute(
+                    "SELECT * FROM offline_analysis_runs WHERE run_id = %s", (run.run_id,),
+                ).fetchone()
+            if existing is None or any(existing[key] != value for key, value in values.items()):
+                raise HTTPException(409, "Run ID already belongs to a different result.")
+            response.status_code = 200
+            return {**existing, "verification_status": "unverified_offline",
+                    "ranking_eligible": False, "prize_eligible": False}
 
     @app.get("/api/runs")
     def list_runs(player_id: UUID, request: Request, limit: Annotated[int, Query(ge=1, le=50)] = 50):

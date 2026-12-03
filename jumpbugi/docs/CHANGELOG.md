@@ -1,6 +1,16 @@
 # 변경 기록
 
+## 2026-12-04
+
+- 사용자가 별도 분석 테이블 구현·검증·운영 반영·뷰 SELECT·필요한 재시작·Commit·Push·최종 배포를 승인했다. 웹/API `0.2.0`·게임 계약 `0.1.0`·태그 `20261203-offline-analysis-1`을 구현했다. 기존 `runs`/랭킹은 유지하고 `offline_analysis_runs`·`run_ingest_registry`·`play_analysis`로 미검증 수집을 분리한다. 닉네임 UUID·기존 큐·원본·7일 제한·보류 비재분류를 유지한다.
+- 최종 로컬 Node 128·실제 PostgreSQL/API 42·CSV 14·릴리스 6·운영 도구 안전 15개와 동시성 반복 60회가 PASS다. source hash가 고정된 3환경 실제 DB에서 검증 24행·미검증 21행, UUID/원본·낮은 점수·재접속·중복·legacy 보류 보존을 확인했다. 새 객체 포함 독립 dump 복원·역할 거부 검사와 실제 세 CSV/Pandas 12산출물도 PASS다.
+- 새 운영 백업·독립 복원·clone DDL/권한 검증 후 04:20 KST 승인된 신규 객체·뷰 SELECT·백엔드를 적용했다. 기존 행·역할/ACL·보호 설정 26경로·Nginx/PG/SSH PID는 유지하고 `jumpbugi`만 재시작했다. API `0.2.0`·capability·정확한 CORS·랭킹 GET과 조회 역할/9개 42501 거부 검사도 PASS다. 기존 정상 신규 1판이 증가해 적용 직후 36 UUID·178판/뷰 legacy178행이며 새 분석/registry는 0행이었다.
+- 이 기록 시점에는 공식 웹 Commit·Push·Actions·공개 신규 수집 및 새 데이터 포함 운영 백업/복원은 아직 대기 중이다. 최종 운영 가능 판정·SHA·배포 run은 [최종 보고서](OFFLINE_ANALYTICS_RELEASE_2026-12-04.md)에서 실제 결과로 갱신한다. [실제 승인/재개 요청](prompts/2026-12-04-offline-analytics-implementation-and-release.md)과 기존 설계 전용 이력을 구분했다.
+
 ## 2026-12-03
+
+- 기존 오프라인·UUID 분리를 새로 검증했다. 웹 114·실제 로컬 PostgreSQL/API 28·격리 브라우저 24묶음 PASS. 추가 실제 공개 모드·로컬 PostgreSQL의 PC/모바일 모사 3환경에서 유효 24행·미확인 15판 로컬 보존, 유효 기록 중복/누락 0건을 확인했다. 최초 요청 2·3번의 완전 오프라인 판 서버 저장은 기존 시작 필수 정책 때문에 FAIL로 구분했다. 운영 요청/쓰기는 0건이다. [실제 검사 범위](OFFLINE_SYNC_FINAL_2026-12-03.md).
+- 사용자가 분석 수집 목적을 추가하고 두 저장 방식의 **설계 검토만** 요청했다. 별도 분석 테이블·UUID별 수집 경로 registry·통합 조회 뷰의 장단점/영향/위험/테스트를 정리했다. 기존 행을 재분류하지 않고 뷰 SELECT만 추가 검토하며 코드·DB·권한·서비스·Commit·Push·배포는 실행하지 않았다. [검토안](OFFLINE_ANALYTICS_DESIGN_2026-12-03.md), [최종 요청 범위](prompts/2026-12-03-offline-verification-and-analytics-design.md).
 
 - 사용자의 DBeaver CSV 내보내기 완료 확인을 반영해 조회·CSV 분석 환경을 완료 처리했다. 역할·데이터·보호 정책을 다시 변경하지 않고 현재 문서·프롬프트와 분석 도구를 두 main에 반영한다. 기존 공식 Pages 워크플로의 수동 실행으로 최신 main을 배포하며 실행 로직·게임 주소·QR은 유지한다. [CSV 완료·배포 방식](DBEAVER_ANALYTICS_2026-12-02.md#csv-완료-확인과-최종-소스-반영).
 

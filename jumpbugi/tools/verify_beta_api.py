@@ -31,8 +31,11 @@ def main():
         checks.append({'check': name, 'passed': bool(condition)})
 
     code, headers, body = request('/api/health', headers={'Origin': ORIGIN})
-    check('Public health and exact CORS', code == 200 and json.loads(body) ==
-          {'status': 'ok', 'database': 'ok', 'mode': 'public'} and headers.get('access-control-allow-origin') == ORIGIN)
+    health = json.loads(body)
+    check('Public health and exact CORS', code == 200 and all(health.get(key) == value for key, value in
+          {'status': 'ok', 'database': 'ok', 'mode': 'public'}.items()) and headers.get('access-control-allow-origin') == ORIGIN)
+    check('Offline analysis API capability', health.get('api_version') == '0.2.0'
+          and 'offline_analysis_v1' in health.get('capabilities', []))
     code, headers, _ = request('/api/runs?player_id=' + str(uuid4()), headers={'Origin': ORIGIN})
     check('Private history rejects missing bearer', code == 401)
     code, _, _ = request('/api/players', method='POST', data=json.dumps({'player_id': str(uuid4()), 'nickname': 'BetaQA'}).encode(),

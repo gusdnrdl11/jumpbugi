@@ -62,7 +62,11 @@ def main():
             time.sleep(0.5)
         else:
             raise RuntimeError('Public candidate did not become healthy.')
-        if json.loads(data) != {'status': 'ok', 'database': 'ok', 'mode': 'public'}:
+        health = json.loads(data)
+        if (any(health.get(key) != value for key, value in
+                {'status': 'ok', 'database': 'ok', 'mode': 'public'}.items())
+                or health.get('api_version') != '0.2.0'
+                or 'offline_analysis_v1' not in health.get('capabilities', [])):
             raise RuntimeError('Wrong API mode.')
         checks.append('public-health-and-database')
         if probe('/api/players', 'POST', {'player_id': str(uuid4()), 'nickname': 'BetaQA'})[0] != 401:

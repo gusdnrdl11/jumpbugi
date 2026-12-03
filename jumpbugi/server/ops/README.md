@@ -1,12 +1,24 @@
 # 클라우드 운영 설정과 검증
 
+## 2026-12-04 승인된 오프라인 분석 수집
+
+사용자는 별도 분석 테이블 구현·검증 후 신규 객체·뷰 SELECT·필요한 백엔드 재시작과 공식 웹 배포를 승인했습니다. 소스의 웹/API는 `0.2.0`, 게임 기록 계약은 `0.1.0`, 웹 태그는 `20261203-offline-analysis-1`입니다. 로컬 실제 DB·브라우저·독립 복원은 검증했고 이 절 갱신 시점의 운영 반영은 대기 중입니다. 실제 운영 결과·커밋·배포·미확인은 [최종 보고서](../../docs/OFFLINE_ANALYTICS_RELEASE_2026-12-04.md)를 따릅니다.
+
+`offline_analytics_migration.sql`은 기존 DB `jumpbugi/public`과 네 기존 테이블의 소유자·새 객체 부재·역할을 확인하고 짧은 잠금/문장 제한 안에서 `run_ingest_registry`·`offline_analysis_runs`·`play_analysis`만 추가합니다. 기존 행·UUID·컬럼·계정 설정·PUBLIC ACL을 변경하지 않고 `jumpbugi_analytics_ro`에는 새 뷰 SELECT만 추가합니다. 계정 생성 `analytics_readonly.sql`은 이미 적용됐으므로 다시 실행하지 않습니다. 새 객체가 이미 있으면 무조건 재실행하지 않고 실제 정의·이력을 대조합니다.
+
+배포 전에는 현재 DB의 새 백업·SHA256/전체 해독·독립 임시 DB 복원·디스크 여유·기존 행 지문·서비스/보호 설정을 확인합니다. 백엔드가 기존 온라인 요청과 새 capability를 지원하는 것을 확인한 뒤 새 웹을 배포합니다. `tools/apply_offline_backend.py`는 검증된 백업과 원본 해시를 요구하며 정해진 앱 소스·추가 SQL·`jumpbugi` 재시작만 다루는 도구입니다. 도구가 있다는 사실을 적용 완료로 간주하지 않습니다.
+
+새 API는 기존 `POST /api/runs` 안에서 분석 형식을 구분하므로 Nginx 허용 목록·방화벽·외부 DB 포트를 넓히지 않습니다. 기존 4KiB·공유 요청/연결 제한·7일 제출 창·과금 차단·백업 정책을 유지합니다. 분석 admission은 잔여 1,000,000,000 bytes 미만에서 새 분석 저장을 보류하고 이미 저장한 동일 원본의 ACK를 허용합니다. 이는 누적 저장 공간의 hard cap이 아니므로 새 테이블·인덱스·registry·백업 증가도 계속 관찰합니다.
+
+**복구 시 경로 보호를 유지합니다.** 미검증 행이나 offline 경로 예약이 생기면 registry를 모르는 이전 백엔드가 같은 UUID를 공식 기록으로 받아들일 수 있습니다. `JUMPBUGI_OFFLINE_ANALYSIS=0`으로 새 분석 capability/제출만 중지하고 registry 온라인 검사는 유지하는 복구 경로를 우선합니다. 구형 소스 복귀는 offline 행·경로 표식이 모두 없고 다른 안전 조건도 확인한 경우에만 검토합니다. 기존 행·새 수집 데이터의 삭제나 운영 DB 전체 복원은 자동 실행하지 않습니다.
+
 최종 배포 상태와 PASS·FAIL·미검증 항목은 [학습용 베타 배포 관리본](../../docs/BETA_RELEASE.md)에서 확인한다. 운영 절차·과거 점검 근거는 [클라우드 배포 문서](../../docs/CLOUD_DEPLOYMENT.md)에 둔다.
 
 2026-11-29 현재 소규모 학습용 베타 판정은 **GO**다. 기술 9개와 사용자 OCI 콘솔 확인 2개 PASS이며, 연결 10개 유지 뒤 11번째 요청의 429까지 확인했다. 비용·무료 적용·Budget·Quota는 사용자 콘솔 확인을 근거로 완료했고 청구 금액 자체는 전달받지 않았다. 랭킹 UI `6215829`의 공개 브라우저 48개·Node 57개 및 사용자 실물폰 로딩 확인은 게임 저장 검증과 구분한다.
 
 이 폴더는 운영 설정 템플릿과 검사 도구를 보관한다. 2026-11-29 사용자 승인으로 아래 트래픽 보호·실패 handler·guarded Certbot hook과 IPv6 보호를 기존 서버에 적용하고 실제 동작을 검증했다. 파일의 존재만으로 나머지 템플릿까지 설치됐다고 해석하지 않는다. 기존 보호 장치를 삭제·약화하거나 확인되지 않은 설정으로 덮어쓰지 않는다.
 
-이번 목표는 개발 범위를 확대하지 않는 학습용 베타 배포다. 기본 API 악용 방지·데이터 보호를 적용하되 계정 시스템·완전한 위변조 방지·서버 이중화·분석 서비스를 추가하지 않는다. 추가 유료 자원 생성과 기존 비용 보호 완화는 금지한다. 사용자가 최종 승인과 진행을 요청했으며 실제 Git Push·공개 반영 결과와 미검증 항목은 BETA_RELEASE에 기록한다.
+11/29 베타 당시 목표는 개발 범위를 확대하지 않는 학습용 배포였다. 기본 API 악용 방지·데이터 보호를 적용하고 계정 시스템·완전한 위변조 방지·서버 이중화·추가 분석 서비스는 제외했다. 후속 승인한 분석 수집은 새 유료 자원 없이 기존 API·PostgreSQL에 추가한다. 추가 유료 자원 생성과 기존 비용 보호 완화는 금지한다. 실제 Git Push·공개 반영 결과와 미검증 항목은 최종 보고서와 BETA_RELEASE에 기록한다.
 
 [PAYG 비용·보호 점검](../../docs/COST_SECURITY.md)은 공식 정책과 서버 계측 검토를 실제 계정 청구·무료 사용량·예산/할당량 확인과 구분한다. 직접 확인하지 못한 계정 항목은 사용자 OCI 콘솔 확인으로 남긴다. 웹 서비스만 멈추는 guard는 VM·볼륨·다른 자원의 과금을 제한하지 않는다.
 
@@ -94,6 +106,8 @@ Nginx 전체를 중단하면 webroot HTTP-01 경로도 중단된다. 차단된 N
 
 현재 코드는 PostgreSQL 16의 custom format 내부에 **gzip:6 압축**을 사용한다. export한 동일 MVCC snapshot에서 `public` 테이블 행 수를 계산하고 `pg_dump --snapshot`으로 저장한다. SHA256을 계산하고 `pg_restore --list`에 이어 `pg_restore --file /dev/null`로 전체 데이터를 읽고 해독한다. 새 archive와 manifest를 발행한 뒤 SHA256·관리 표식·시간·행 수 형식을 다시 확인한 경우에만 성공으로 처리하고 보관 정리를 실행한다. 전체 해독은 실제 DB 복원과 별개이므로 아래 독립 복원 검사도 유지한다.
 
+덤프는 테이블 이름으로 제한하지 않으므로 새 분석/registry 테이블과 뷰도 포함하는 구조다. 새 데이터가 들어간 실제 백업의 독립 복원·테이블별 건수/행·뷰 조회는 별도로 검증해야 한다. 현행 `--no-owner --no-privileges` 복원은 기존 소유권·GRANT를 자동 재설정하지 않으므로 승인된 객체 소유자와 `play_analysis` SELECT를 포함한 권한 복구 절차도 함께 보관한다. 원래 DB로 임의 복원해 이 차이를 해결하지 않는다.
+
 `jumpbugi-backup.timer`는 **매일 04:00 Asia/Seoul**, 임의 지연 0, `Persistent=true`다. 서버가 꺼져 놓친 실행은 다음 timer 시작 때 처리할 수 있으며 04시 완료를 보장하는 설정은 아니다. service는 기존 `ubuntu` 계정과 앱 venv·비공개 환경 파일을 사용하며 새 DB 관리자 권한을 부여하지 않는다.
 
 **2026-11-29 20:03:01 KST 운영 설치 확인:** timer enabled·active, 다음 실행은 **11월 30일 04:00 KST**다. 첫 service 실행은 gzip:6 dump 10,773B·dump와 manifest 0600·SHA256·전체 해독 검사·journal 성공을 확인했다. 별도 임시 DB 복원에서 `players=7`, `runs=22`, `player_credentials=5`, `run_starts=19`가 일치했고 OID 대조 후 자체 DB만 삭제했다. 운영 행·핵심 서비스 PID·기존 보호 설정 해시는 유지됐다. 여유 공간은 약 46.56GB, 정리 결과는 삭제 0·유효 보존 1쌍이다. 증거는 Git 제외 `output/daily-backup-installation.json`이다. **첫 04시 정시 실행은 아직 관측하지 않았다.**
@@ -128,3 +142,5 @@ sudo /usr/bin/python3 /usr/local/libexec/jumpbugi/database_backup.py verify /var
 ## 조회 전용 분석 계정·CSV 검증
 
 2026-12-02 사용자 승인 후 `analytics_readonly.sql`의 신규 역할만 생성했습니다. 이미 적용했으므로 파일을 무조건 다시 실행하지 않습니다. 기존 PUBLIC TEMP 예외는 별도 승인 범위입니다. `analytics_queries.sql`은 두 허용 테이블의 SELECT와 UTC ISO 형식 CSV 내보내기 예제입니다. `tools/verify_analytics_role.py`는 권한·소유권과 EXPLAIN 거부를 검사하며 비밀번호·행을 출력하지 않습니다. [최신 입력값·완료/미확인·증거](../../docs/DBEAVER_ANALYTICS_2026-12-02.md)를 따릅니다. PostgreSQL·방화벽·서비스 설정은 변경하지 않습니다.
+
+추가 승인 범위는 통합 `play_analysis` 뷰 SELECT 한 개다. 쿼리 파일의 기존 `players.csv`·`runs.csv` 추출은 유지하고 `play_analysis.csv`를 별도 제공한다. `verified_online`·`ranked_legacy`·`unverified_offline` 및 랭킹/경품 제외 플래그를 보존하며, 과거 결과를 새 검증 완료로 소급 표기하지 않는다. `verify_analytics_role.py --require-analysis`는 새 객체가 존재하는 환경에서 뷰 SELECT와 raw 분석/registry·자격 조회 및 DML 거부를 검사한다. 기존 계정 제한·권한은 유지하며 실제 운영 GRANT/검사 결과는 최종 보고서를 따른다.

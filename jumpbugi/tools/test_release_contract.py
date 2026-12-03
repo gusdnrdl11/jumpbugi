@@ -49,6 +49,21 @@ class ReleaseContractTests(unittest.TestCase):
             f"api.js?v={release['release']}", 'api.js?v=stale'), encoding='utf-8')
         self.assertTrue(any('api.js cache' in error for error in verify(root)[1]))
 
+    def test_backend_version_constant_mismatch_is_rejected(self):
+        root = self.candidate()
+        path = root / 'server/main.py'
+        path.write_text(path.read_text(encoding='utf-8').replace(
+            'API_VERSION = "0.2.0"', 'API_VERSION = "999.0.0"'), encoding='utf-8')
+        self.assertTrue(any('FastAPI version' in error for error in verify(root)[1]))
+
+    def test_missing_backend_capability_is_rejected(self):
+        root = self.candidate()
+        path = root / 'web/release.json'
+        release = json.loads(path.read_text(encoding='utf-8'))
+        release['required_capabilities'] = []
+        path.write_text(json.dumps(release), encoding='utf-8')
+        self.assertTrue(any('capability contract' in error for error in verify(root)[1]))
+
 
 if __name__ == '__main__':
     unittest.main()
