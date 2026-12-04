@@ -1,6 +1,6 @@
 {
   "name": "jumpbugi-web",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "점프부기 독립 웹 프로토타입",

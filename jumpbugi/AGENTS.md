@@ -2,6 +2,8 @@
 
 ## 현재 구현의 근거
 
+- 2026-12-04 점프음 편집 후 웹은 `0.2.1`·태그 `20261204-jump-clean-1`이며 API `0.2.0`·게임 기록 계약 `0.1.0`을 유지한다. 사용자가 원본에서도 “덜컥” 소리를 확인한 뒤 편집을 요청해 `tools/clean_jump_audio.py`로 첫 상승음만 필터링한 0.22초 `bugijump-clean.wav`를 성공한 점프에 연결했다. 제공된 `bugijump.mp3`는 보존한다. 별도 터치음은 없으며 아래 원본 유지·기존 분석 수집 릴리스는 당시 이력이다. 실제 배포·실물 청취 여부는 `docs/WEB_REVIEW.md`와 최신 manifest로 확인한다.
+
 - 프로젝트 관련 답변과 수정은 현재 `desktop_prototype/`의 Python 소스, `web/`의 웹 소스, `tests/`, 루트 `README.md`, `docs/ARCHITECTURE.md`를 기준으로 한다. 문서와 코드가 다르면 실제 코드를 확인한다. Pygame의 이미지·실제 점수·테스트·도구는 루트의 `image/`·`txt/`·`tests/`·`tools/` 위치를 유지한다.
 - `docs/GAME_IDEA.md`는 게임 기획·아이디어, `docs/TODO.md`는 미완료 작업이다. 두 문서의 제안을 구현된 기능으로 설명하지 않는다. `docs/CHANGELOG.md`는 작업 당시의 기록이다.
 - `docs/WEB_REVIEW.md`는 웹 코드 검토와 날짜별 점검 범위, `docs/WEB_STUDY.md`는 웹 학습 관리본, `docs/LEARNING_ROADMAP.md`는 기술 습득 순서·독립 실습·완료 기준이다. 학습 예제와 향후 과제를 현재 게임의 구현으로 간주하지 않는다. 웹 학습 문서의 이전 이름은 과거 변경 기록에서만 유지한다.

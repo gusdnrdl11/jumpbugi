@@ -34,7 +34,7 @@ const report = { run_tag: runTag, started_at: new Date().toISOString(), passed: 
   expected_release: expectedRelease, fresh_initial_profiles: true,
   production_writes: 0, live_requests: 0, live_static_requests: 0, live_api_requests: 0,
   real_mobile_device: false,
-  sound_verification: 'Native MP3 decoding, HTML media playhead/loop, and Web Audio source starts; no human listening',
+  sound_verification: 'Native MP3/WAV decoding, HTML media playhead/loop, and Web Audio source starts; no human listening',
   visibility_control: 'Synthetic document.hidden/visibilityState plus visibilitychange; not an operating-system tab switch',
   loop_control: 'Seek native title media close to its end, then observe the native loop boundary',
   autoplay_override: false, browsers: [], errors: [] };
@@ -49,14 +49,14 @@ const browsers = [
 ];
 const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png',
-  '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg' };
+  '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.wav': 'audio/wav' };
 
 function fingerprint(bytes) {
   let value = 2166136261;
   for (const byte of bytes) value = Math.imul(value ^ byte, 16777619) >>> 0;
   return `${bytes.length}:${value}`;
 }
-const effectFiles = { jump: 'assets/audio/sfx/bugijump.mp3', gameover: 'assets/audio/sfx/gameover.mp3',
+const effectFiles = { jump: 'assets/audio/sfx/bugijump-clean.wav', gameover: 'assets/audio/sfx/gameover.mp3',
   highscore: 'assets/audio/sfx/highscore.mp3' };
 const fingerprints = {};
 for (const [name, filename] of Object.entries(effectFiles)) {
@@ -413,7 +413,7 @@ try {
       result.stage = 'intro native playback and loop';
       await intro(client, result);
       assert.equal(await client.evaluate(`${qa}.starts.length`), 0, 'Intro has no gameplay effects');
-      result.checks.push('Fresh-profile intro attempts autoplay; a trusted gesture enables native BGM and all three MP3 effects decode');
+      result.checks.push('Fresh-profile intro attempts autoplay; a trusted gesture enables native BGM and all three MP3/WAV effects decode');
       result.checks.push('Native BGM advances and loops after a seek to its ending without an autoplay-policy override');
 
       result.stage = 'visibility and sound controls';

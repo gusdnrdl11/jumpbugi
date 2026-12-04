@@ -1,7 +1,7 @@
 // Native browser audio only. These files are static assets, never API requests.
 export const AUDIO_FILES = Object.freeze({
   title: new URL('../assets/audio/bgm/titlemugic.mp3', import.meta.url).href,
-  jump: new URL('../assets/audio/sfx/bugijump.mp3', import.meta.url).href,
+  jump: new URL('../assets/audio/sfx/bugijump-clean.wav', import.meta.url).href,
   gameover: new URL('../assets/audio/sfx/gameover.mp3', import.meta.url).href,
   highscore: new URL('../assets/audio/sfx/highscore.mp3', import.meta.url).href,
 });
