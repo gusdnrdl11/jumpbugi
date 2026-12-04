@@ -11,7 +11,9 @@
 - Chrome PC·Edge PC·Chrome 390px 터치 모사 **27묶음 PASS**. 수정 WAV의 네이티브 디코딩·성공한 점프 1회·공중 재입력 무음·음소거·환경별 정상 종료/재기동 2회를 확인했다. 외부 요청·운영 API 쓰기 0건이다.
 - WAV 검사에서 정상 PCM 헤더·0.22초 길이·클리핑 여유·양 끝 무음 프레임을 확인했다. 원본 MP3·인트로/최고점/종료 음원은 변경하지 않았다.
 
-후보 브라우저 증거는 Git 제외 `web/.qa/audio-ui/1796389158416-45712/report.json`이다. 수정본의 실물 안드로이드 청취는 아직 확인하지 않았으며 자동 검사 통과를 청취 완료로 표현하지 않는다. 공개 배포 파일과 실제 commit은 최종 Actions·`deployment.json`으로 대조한다.
+기능 커밋 **`54ccf25efa98b9e9b87934c5bf1110061c1edd3c`**를 두 main에 Push했다. 공식 [Actions 47340015826](https://github.com/gusdnrdl11/jumpbugi/actions/runs/47340015826)은 verify/deploy 모두 success이며 **22:05 KST** 공개 웹·원본/정리 음원·release **14파일 일치**, `deployment.json`의 기능 commit·태그·계약 일치를 확인했다. 이후 실제 공개 파일의 Chrome/Edge PC·390px 터치 모사 **27묶음 PASS**, 오류 0·운영 API 요청/쓰기 0건이다. 이 배포 완료 기록을 추가한 문서 후속 커밋은 기능 SHA와 구분하며 실행 파일은 동일하다.
+
+후보 증거는 Git 제외 `web/.qa/audio-ui/1796389158416-45712/report.json`, 공개판 증거는 `web/.qa/audio-ui/1796389516359-2432/report.json`, 파일 대조는 `output/audio-release-verification.json`이다. 수정본의 실물 안드로이드 청취는 아직 확인하지 않았으며 자동 검사 통과를 청취 완료로 표현하지 않는다.
 
 ## 2026-12-04 공개 웹 점프·터치 소리 점검
 
