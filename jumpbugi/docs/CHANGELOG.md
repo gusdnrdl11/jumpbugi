@@ -2,6 +2,8 @@
 
 ## 2026-12-04
 
+- 공개 웹의 점프·터치 오디오 경로를 점검했다. 별도 터치음·점프 입력의 추가 음원은 없고 성공한 점프에 `bugijump.mp3`만 한 번 재생한다. 오디오 22개·공개 Chrome/Edge PC와 터치 모사 27묶음 PASS, 실제 API 요청/쓰기 0건이다. 최고점/종료 알림과 게임 소스·음원·버전은 유지하고 [검사 범위](WEB_REVIEW.md#2026-12-04-공개-웹-점프터치-소리-점검)를 문서화했다.
+
 - 사용자가 별도 분석 테이블 구현·검증·운영 반영·뷰 SELECT·필요한 재시작·Commit·Push·최종 배포를 승인했다. 웹/API `0.2.0`·게임 계약 `0.1.0`·태그 `20261203-offline-analysis-1`을 구현했다. 기존 `runs`/랭킹은 유지하고 `offline_analysis_runs`·`run_ingest_registry`·`play_analysis`로 미검증 수집을 분리한다. 닉네임 UUID·기존 큐·원본·7일 제한·보류 비재분류를 유지한다.
 - 최종 로컬 Node 128·실제 PostgreSQL/API 42·CSV 14·릴리스 6·운영 도구 안전 15개와 동시성 반복 60회가 PASS다. source hash가 고정된 3환경 실제 DB에서 검증 24행·미검증 21행, UUID/원본·낮은 점수·재접속·중복·legacy 보류 보존을 확인했다. 새 객체 포함 독립 dump 복원·역할 거부 검사와 실제 세 CSV/Pandas 12산출물도 PASS다.
 - 새 운영 백업·독립 복원·clone DDL/권한 검증 후 04:20 KST 승인된 신규 객체·뷰 SELECT·백엔드를 적용했다. 기존 행·역할/ACL·보호 설정 26경로·Nginx/PG/SSH PID는 유지하고 `jumpbugi`만 재시작했다. API `0.2.0`·capability·정확한 CORS·랭킹 GET과 조회 역할/9개 42501 거부 검사도 PASS다. 기존 정상 신규 1판이 증가해 적용 직후 36 UUID·178판/뷰 legacy178행이며 새 분석/registry는 0행이었다.
