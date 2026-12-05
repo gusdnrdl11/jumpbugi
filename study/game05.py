@@ -1,4 +1,7 @@
 import pygame
+from pathlib import Path
+
+IMAGE_DIR = Path(__file__).resolve().parent.parent / "jumpbugi" / "image"
 
 pygame.init()
 
@@ -9,7 +12,7 @@ pygame.display.set_caption("Hansungrun")
 fps = pygame.time.Clock()
 
 # image_bg = pygame.image.load() 배경인데 배경은 안넣음 상대경로로 줘야 다른컴퓨터에서도 프로젝트가 실행됨 "image/sangsangbugi.png"
-image_sangsangbugi_side = pygame.image.load("image/sangsangbugi_side.png").convert_alpha()
+image_sangsangbugi_side = pygame.image.load(str(IMAGE_DIR / "bugi.png")).convert_alpha()
 
 # 배경의 가로 세로를 가져와옴
 size_bg_width = background.get_size()[0]    
