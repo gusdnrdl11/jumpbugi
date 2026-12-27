@@ -4,11 +4,13 @@
 
 [실제 요청·첨부 V4 원문](prompts/2026-12-27-seasonal-events.md)에서 요구사항을 확인한다. 이 문서는 실제 구조·초기 설정·실행 방법·검증 결과를 관리하며, 첨부 원문의 완료 기준을 검사 통과로 간주하지 않는다.
 
-## 공식 웹 배포 진행
+## 공식 웹 배포 결과 — 2026-12-28
 
-2026-12-28 diff를 다시 검토한 뒤 배포 작업을 재개했다. 웹 회귀 158개·릴리스 계약 회귀 6개·정적 호환 검사는 통과했다. 공개 API 경계 검사는 로컬 환경에 FastAPI가 없어 이번 로컬 재검사에서 실행하지 못했으며 공식 Actions의 필수 검사 결과로 확인한다.
+2026-12-28 diff를 다시 검토한 뒤 기능 커밋 **`9699da73c124f410d2d09540c5480946f28896c0`**을 메시지 **`계절변경 난이도 추가`**로 만들고 공식 `origin/main`에 Push했다. [GitHub Actions 52167941232](https://github.com/gusdnrdl11/jumpbugi/actions/runs/52167941232)의 verify·deploy가 모두 성공했다. CI에서 Node 158개·공개 API 경계 6개·릴리스 계약 회귀 6개와 정적 호환 검사가 통과했다. 로컬 FastAPI 미설치로 실행하지 못했던 공개 API 경계 검사는 이 CI 결과로 확인했다.
 
-후속 요청에 따라 기존 공식 `origin/main` Push와 `.github/workflows/deploy.yml`의 자동 검증·Pages 배포를 진행한다. 태그의 `preview` 문자열은 현재 기능 식별값으로 유지한다. 기능 커밋 SHA, Actions 결과, 공개 정적 파일과 `deployment.json`의 일치는 완료 후 기록하며 현재 승인만으로 공개 반영 완료를 선언하지 않는다. 이전 공개 배포 이력과 이번 웹 업데이트를 구분하고 운영 API·DB·권한·서비스 변경은 포함하지 않는다.
+**05:43 KST** 공개 [게임 주소](https://gusdnrdl11.github.io/jumpbugi/)의 코드·이미지 104개와 `deployment.json`을 대조해 **105/105 PASS**를 확인했다. 계절 모듈 2개·실행용 PNG 9종·기존 manifest 이미지 전체를 포함하며 배포 manifest의 commit·태그·계약이 위 기능 커밋과 일치한다. 검증 도구는 `python -B tools/verify_pages_release.py --expected-commit 9699da73c124f410d2d09540c5480946f28896c0`이며 근거는 Git 제외 `output/pages-release-verification.json`이다. 오디오 5개는 로컬 존재·헤더만 검사했고 공개 음원 다운로드 대조는 하지 않았다. 운영 API·DB 쓰기는 0건이다.
+
+태그의 `preview` 문자열은 기능 식별값으로 유지하며 웹 `0.3.0`은 공개 반영됐다. 실제 브라우저·터치 검사는 앞서 수행한 로컬 검사 범위이고 이번 배포 후에는 정적 파일과 manifest를 확인했다. 실물 휴대폰·Safari·사람의 조작감·장시간 밸런스는 계속 미확인이다. 후속 문서 커밋은 실행 파일을 바꾸지 않으므로 최신 Git HEAD와 위 실제 배포 SHA를 구분한다. 운영 API·DB·권한·서비스는 변경하지 않았다.
 
 ## 기존 구조에서 확인한 기준
 
@@ -129,7 +131,7 @@ __JUMPBUGI__.engine.seasonal.summary;
 | 일반 정적 모드 회귀 | 일반 URL의 `practice=false`·강제 발동 거부·첫 주기 보호·기존 Escape 정지/시간 정지·실제 장애물 충돌 뒤 로컬 결과 +1건 PASS. 운영 전송은 검사하지 않음 |
 | 실물 휴대폰·Safari·사람의 조작감·장시간 성능 | 미확인. 자동 모사와 구분 |
 | 운영 API·DB·권한·서비스 | 이번 웹 배포 범위에서 변경하지 않음. 운영 API 저장 검증을 새로 완료했다고 보고하지 않음 |
-| 공식 GitHub Pages 배포 | 후속 사용자 승인으로 준비·진행. 기능 SHA·공식 Actions·공개 파일/배포 manifest 대조의 실제 결과를 확인 후 기록 |
+| 공식 GitHub Pages 배포 | 기능 `9699da7`, Actions `52167941232` verify·deploy success, 공개 코드·이미지·배포 manifest **105/105 PASS**. 오디오는 로컬 5파일 헤더만 검사 |
 | 프롬프트 원문 이관·v2 Markdown 삭제 | 새 프롬프트 문서에 원문 전체 포함 대조 PASS 후 기존 v2 Markdown 삭제. PNG 원본과 시안은 보존 |
 
 ## 검증 재현과 남은 확인
