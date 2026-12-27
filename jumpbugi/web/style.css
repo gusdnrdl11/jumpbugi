@@ -10,6 +10,9 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; font-size: 16px; }
+.seasonal-debug { margin-top: 12px; padding: 12px; border: 1px solid #d4e3ee; border-radius: 10px; background: #fff; font-size: 12px; line-height: 1.8; }
+.seasonal-debug-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.seasonal-debug select { max-width: 100%; padding: 5px; font: inherit; border: 1px solid #b9cedd; border-radius: 5px; background: #fff; color: #20364c; }
 button, canvas { -webkit-tap-highlight-color: transparent; }
 button { font: inherit; cursor: pointer; touch-action: manipulation; }
 button:disabled { cursor: default; opacity: .45; }

@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { GameEngine, RULES, difficultyForSlot, speedForSlot, masksOverlap } from '../src/engine.js';
 
 const manifest = JSON.parse(readFileSync(new URL('../assets/manifest.json', import.meta.url)));
-const engine = () => new GameEngine(manifest, { random: () => 0.9 });
+const engine = () => new GameEngine(manifest, { random: () => 0.9,
+  seasonalConfig: { seasonEventProbability: 0 } });
 const solidMask = (width, height) => ({ width, height, rows: Array(height).fill('1'.repeat(width)) });
 const nearly = (actual, expected, tolerance = 1e-7) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} ≠ ${expected}`);
 const bonus = game => game.score - Math.floor(game.elapsed + 1e-9);

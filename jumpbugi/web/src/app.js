@@ -1,7 +1,9 @@
-import { GameEngine } from './engine.js';
-import { PlayerStore } from './storage.js?v=20261204-jump-clean-1';
-import { serverConfiguration, BrowserServerSync } from './api.js?v=20261204-jump-clean-1';
-import { GameAudio } from './audio.js?v=20261204-jump-clean-1';
+import { GameEngine } from './engine.js?v=20261227-seasonal-preview-1';
+import { PlayerStore } from './storage.js?v=20261227-seasonal-preview-1';
+import { serverConfiguration, BrowserServerSync } from './api.js?v=20261227-seasonal-preview-1';
+import { GameAudio } from './audio.js?v=20261227-seasonal-preview-1';
+import { SEASONAL_EVENTS } from './seasonal-events.js?v=20261227-seasonal-preview-1';
+import { SeasonalVFX, SEASONAL_ASSETS } from './seasonal-vfx.js?v=20261227-seasonal-preview-1';
 
 const WIDTH = 640;
 const HEIGHT = 360;
@@ -10,6 +12,8 @@ const canvas = $('game-canvas');
 const context = canvas.getContext('2d', { alpha: false });
 const store = new PlayerStore();
 const images = new Map();
+// A practice session has no server client, beginRun, result or pending queue.
+const seasonalDebug = new URLSearchParams(location.search).get('seasonDebug') === '1';
 const overlays = ['loading', 'ready', 'pause', 'result'];
 let engine;
 let manifest;
@@ -23,16 +27,20 @@ let currentRunId = null;
 let lastUI = '';
 let lastRankingListKey = null;
 let gameAudio;
+let seasonalVfx;
+let lastSeasonalStatus = '';
 gameAudio = new GameAudio({ onChange: () => refreshAudioButton() });
 const serverSync = new BrowserServerSync({
-  ...serverConfiguration(window.location), identity: store.identity, profiles: store.profiles,
+  ...serverConfiguration(window.location), ...(seasonalDebug ? { enabled: false } : {}),
+  identity: store.identity, profiles: store.profiles,
   onChange: () => renderLeaderboard(),
 });
 
 // Read-only access to the running instance for local browser verification.
 Object.defineProperty(window, '__JUMPBUGI__', {
   value: Object.freeze({ get engine() { return engine; }, get phase() { return phase; },
-    get server() { return serverSync.snapshot; }, get audio() { return gameAudio.snapshot; } }),
+    get server() { return serverSync.snapshot; }, get audio() { return gameAudio.snapshot; },
+    get vfx() { return seasonalVfx; }, get practice() { return seasonalDebug; } }),
 });
 
 function refreshAudioButton() {
@@ -252,7 +260,7 @@ function refreshUI(force = false) {
 function start() {
   if (phase !== 'ready') return;
   beginAudioRun();
-  currentRunId = serverSync.beginRun();
+  currentRunId = seasonalDebug ? null : serverSync.beginRun();
   transitionElapsed = 0;
   changePhase('transition');
   canvas.focus({ preventScroll: true });
@@ -261,8 +269,9 @@ function start() {
 function restart() {
   if (phase !== 'gameover') return;
   engine.reset();
+  seasonalVfx.reset();
   beginAudioRun();
-  currentRunId = serverSync.beginRun();
+  currentRunId = seasonalDebug ? null : serverSync.beginRun();
   recorded = false;
   changePhase('playing');
   canvas.focus({ preventScroll: true });
@@ -294,6 +303,11 @@ function finishRun() {
   if (recorded) return;
   recorded = true;
   gameAudio.gameOver();
+  if (seasonalDebug) {
+    changePhase('gameover');
+    canvas.focus({ preventScroll: true });
+    return;
+  }
   const result = store.recordRun({
     score: engine.score, survival_time: engine.elapsed,
     death_obstacle: engine.obstacle?.name,
@@ -391,11 +405,29 @@ function draw() {
   }
   drawBackground(engine.backgroundFrom, engine.backgroundX);
   drawBackground(engine.backgroundTo, engine.backgroundX, engine.backgroundAlpha);
+  seasonalVfx.drawGround(context, engine);
   for (const part of engine.drawParts) {
     const frames = manifest.obstacles[part.name].frames;
     drawFrame(frames[part.frame % frames.length], part.x, part.y);
   }
   drawFrame(manifest.player.frames[engine.playerFrame], engine.playerX, engine.playerY);
+  seasonalVfx.drawForeground(context, engine);
+  seasonalVfx.drawHUD(context, engine);
+}
+
+function refreshSeasonalStatus() {
+  const event = engine.seasonal;
+  const status = ['WARNING', 'ACTIVE'].includes(event.state)
+    ? `${event.eventName}${event.state === 'WARNING' ? ' 예고' : ''}` : '';
+  if (status !== lastSeasonalStatus) {
+    $('seasonal-status').textContent = status;
+    lastSeasonalStatus = status;
+  }
+  if (seasonalDebug) {
+    $('seasonal-debug-status').textContent = `${event.seasonOrdinal}번째 계절 · ${event.state}`;
+    $('seasonal-force').disabled = phase !== 'playing' || engine.gameOver;
+    $('seasonal-clear').disabled = phase !== 'playing' || engine.gameOver;
+  }
 }
 
 function frame(now) {
@@ -417,11 +449,13 @@ function frame(now) {
     }
   } else if (phase === 'playing') {
     engine.update(dt);
+    seasonalVfx.update(Math.min(dt, 0.1), engine);
     gameAudio.observeScore(engine.score);
     if (engine.gameOver) finishRun();
   }
   draw();
   refreshUI();
+  refreshSeasonalStatus();
 }
 
 async function load() {
@@ -435,7 +469,8 @@ async function load() {
     manifest = await response.json();
     const paths = [...new Set([manifest.intro.file, ...manifest.backgrounds.map(asset => asset.file),
       ...manifest.player.frames.map(asset => asset.file),
-      ...Object.values(manifest.obstacles).flatMap(asset => asset.frames.map(frame => frame.file))])];
+      ...Object.values(manifest.obstacles).flatMap(asset => asset.frames.map(frame => frame.file)),
+      ...SEASONAL_ASSETS])];
     let loaded = 0;
     await Promise.all(paths.map(path => new Promise((resolve, reject) => {
       const image = new Image();
@@ -449,7 +484,18 @@ async function load() {
       image.src = new URL(path, document.baseURI).href;
     })));
     introArtwork = prepareIntroArtwork(images.get(manifest.intro.file));
-    engine = new GameEngine(manifest);
+    engine = new GameEngine(manifest, { seasonalDebug });
+    seasonalVfx = new SeasonalVFX({ images,
+      compact: matchMedia('(pointer: coarse), (max-width: 700px)').matches });
+    if (seasonalDebug) {
+      $('seasonal-debug').hidden = false;
+      for (const [id, definition] of Object.entries(SEASONAL_EVENTS)) {
+        const option = document.createElement('option');
+        option.value = id;
+        option.textContent = definition.name;
+        $('seasonal-select').append(option);
+      }
+    }
     changePhase('splash');
     draw();
     requestAnimationFrame(frame);
@@ -495,6 +541,15 @@ canvas.addEventListener('pointerdown', event => {
 });
 $('start-button').addEventListener('click', start);
 $('restart-button').addEventListener('click', restart);
+$('seasonal-force').addEventListener('click', () => {
+  if (seasonalDebug && phase === 'playing' && !engine.gameOver) {
+    engine.forceSeasonalEvent($('seasonal-select').value,
+      { direction: Number($('seasonal-direction').value) });
+  }
+});
+$('seasonal-clear').addEventListener('click', () => {
+  if (seasonalDebug && phase === 'playing' && !engine.gameOver) engine.clearSeasonalEvent();
+});
 $('resume-button').addEventListener('click', togglePause);
 $('reload-button').addEventListener('click', () => location.reload());
 $('sound-button').addEventListener('click', event => {

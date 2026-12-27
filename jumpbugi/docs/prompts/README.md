@@ -12,6 +12,7 @@
 
 | 자료 | 출처·상태 | 분류 | 결과·검증 연결 |
 | --- | --- | --- | --- |
+| [계절 환경 이벤트 V4 구현·자산 활용·문서 정리](2026-12-27-seasonal-events.md) | 2026-12-27 실제 요청과 첨부 V4 원문을 구분해 보존. 작업 전 기존 변경만 커밋하고 구현 후 Git·배포는 사용자 검토 대기 | 기능 구현 / 테스트·디버깅 / 문서 정리 | [계절 이벤트 구현·검증](../SEASONAL_EVENTS.md), [웹 점검](../WEB_REVIEW.md). 요구 완료 기준과 실제 검사 결과 구분 |
 | [오프라인 분석 수집 구현·운영·최종 배포 승인](2026-12-04-offline-analytics-implementation-and-release.md) | 실제 후속 승인 발췌·diff 재개 지시. 설계 전용 제한 이후 구현/검증/신규 DDL·뷰 SELECT·필요 재시작·Git/공식 배포 허용. 완료 결과와 실물 기기/GUI 미확인 구분 | 기능 구현 / 백엔드 개발 / 테스트·디버깅 / 배포·운영 / 문서 정리 | [최종 보고서](../OFFLINE_ANALYTICS_RELEASE_2026-12-04.md), 기능 `282b08d`/Actions 성공·운영 45판·새 데이터 백업/복원 PASS·기술 GO |
 | [오프라인 최종 검증·미검증 분석 수집 설계 요청](2026-12-03-offline-verification-and-analytics-design.md) | 2026-12-03 실제 요청 발췌·최초 개선/배포 요청과 후속 **설계 전용·승인 전 코드/DB/권한/Git 금지** 지시 구분 | 테스트·디버깅 / 아키텍처 설계 / 백엔드 개발 / 문서 정리 | [실제 로컬 DB 검증](../OFFLINE_SYNC_FINAL_2026-12-03.md), [두 저장 방식 비교·권장안](../OFFLINE_ANALYTICS_DESIGN_2026-12-03.md) |
 | [계절 배경 생성 프롬프트](../archive/background_generation_prompts.md) | 기존 보관 원문. 작성일은 원문 기록 범위를 따르며 정확한 사용일은 미확인 | 기획 / 이미지 생성 | [당시 배경 검사 보고서](../archive/BACKGROUND_TEST_REPORT.md), `image/`의 계절 배경 |

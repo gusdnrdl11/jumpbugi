@@ -1,12 +1,14 @@
 # 점프부기
 
+**2026-12-27 계절 이벤트 배포 승인:** 웹 `0.3.0`·태그 `20261227-seasonal-preview-1`은 v2 PNG 9종으로 환경 물리와 움직이는 비·바람·꽃잎·낙엽·눈을 추가합니다. 첫 4계절은 보호하고 다음 계절부터 구간마다 한 번 무작위로 예약합니다. `?seasonDebug=1` 연습 모드에서는 9종을 즉시 확인할 수 있으며 기록을 저장·전송하지 않습니다. API `0.2.0`·기록 계약 `0.1.0`은 유지합니다. 로컬 검증 뒤 후속 요청으로 `계절변경 난이도 추가` 커밋과 공식 웹 자동 배포 진행을 승인받았습니다. [구현·설정·실행·검증과 실제 배포 결과](docs/SEASONAL_EVENTS.md)를 참고하세요.
+
 **2026-12-04 점프음 후속 갱신:** 웹 `0.2.1`·태그 `20261204-jump-clean-1`에서 원본의 타격성 반복을 줄인 0.22초 점프음을 사용합니다. 원본 MP3는 보존하며 API `0.2.0`·게임 계약 `0.1.0`은 유지합니다. [현재 음원과 검사](docs/WEB_REVIEW.md#2026-12-04-점프-음원-정리본)를 따르며 아래는 분석 수집 운영 이력입니다.
 
 **2026-12-04 운영 반영 완료 — 웹/API `0.2.0`:** 릴리스 `20261203-offline-analysis-1`은 기존 검증·공식 랭킹을 유지하면서 새 완전 오프라인 판을 별도 분석 테이블에 수집합니다. 게임 기록 계약은 `0.1.0`입니다. 기능 커밋 `282b08d`의 공식 배포와 공개 3환경의 검증 24행·미검증 21행, 실제 SQL·CSV·새 데이터 포함 백업/독립 복원이 PASS입니다. [최종 구현·배포 보고서](docs/OFFLINE_ANALYTICS_RELEASE_2026-12-04.md)의 기술 GO·미확인과 실제 배포 SHA를 따릅니다.
 
 **2026-12-02 식별 개선 공개 이력 `20261202-identity-1`:** 닉네임 변경 시 브라우저 ID를 유지하고 새 랭킹 UUID로 시작합니다. 기존 사용자·기록·대기열을 보존합니다. `d0902ce`를 두 main에 Push했고 공식 Pages의 검사·배포 성공과 공개 13파일·commit manifest 일치를 확인했습니다. [식별 개선 보고서](docs/IDENTITY_CHANGE_2026-12-02.md)를 따릅니다.
 
-점프부기는 장애물을 뛰어넘거나 아래로 달려 통과하는 러너입니다. Python/Pygame **HansungRun Pygame Prototype 1.0**과 HTML/CSS/JavaScript **점프부기 Web 0.2.0 소스**를 함께 보관합니다. 두 버전의 실행과 점수 저장은 독립적입니다. 실제 공개 버전은 최종 배포 보고서를 따릅니다. Pygame 기준본은 Python·게임 규칙 학습과 향후 게임 AI 실험의 참고 대상으로 유지하며 라즈베리파이 이식에도 참고합니다. 모방학습·강화학습·학습형 NPC는 아직 구현하지 않았습니다.
+점프부기는 장애물을 뛰어넘거나 아래로 달려 통과하는 러너입니다. Python/Pygame **HansungRun Pygame Prototype 1.0**과 HTML/CSS/JavaScript **점프부기 Web 0.3.0 소스**를 함께 보관합니다. 두 버전의 실행과 점수 저장은 독립적입니다. 실제 공개 버전은 최종 배포 보고서를 따릅니다. Pygame 기준본은 Python·게임 규칙 학습과 향후 게임 AI 실험의 참고 대상으로 유지하며 라즈베리파이 이식에도 참고합니다. 모방학습·강화학습·학습형 NPC는 아직 구현하지 않았습니다.
 
 **공식 서비스는 [gusdnrdl11/jumpbugi](https://github.com/gusdnrdl11/jumpbugi)의 `main` → `web/` → [기존 게임 주소](https://gusdnrdl11.github.io/jumpbugi/)입니다.** 튜터링 저장소는 배포하지 않습니다. 2026-12-02 공개 오디오판 `20261201-audio-1`의 12파일 일치와 Chrome·Edge·모바일 모사의 실제 Oracle 저장·랭킹·재접속을 확인했습니다. [배포 구조 점검](docs/DEPLOYMENT_AUDIT_2026-12-02.md)에 원인·변경·검증 범위를 기록합니다. 기존 소규모 학습용 베타 GO와 운영 한계는 [BETA_RELEASE](docs/BETA_RELEASE.md)를 따릅니다.
 
@@ -103,9 +105,10 @@ jumpbugi/
 | [COST_SECURITY](docs/COST_SECURITY.md) | PAYG 정책·조건부 비용 계산·트래픽 보호의 한계·계정에서 남은 확인 |
 | [CHANGELOG](docs/CHANGELOG.md) | 실제 완료 작업과 날짜별 검증 기록 |
 | [TODO](docs/TODO.md) | 남은 확인·개선·향후 개발 계획 |
-| [GAME_IDEA](docs/GAME_IDEA.md) | 날씨·추가 장소·게임 요소 등 미구현 아이디어 |
+| [GAME_IDEA](docs/GAME_IDEA.md) | 추가 장소·날씨 후속안·게임 요소 등의 기획과 현재 구현의 경계 |
 | [STUDY_NOTES](docs/STUDY_NOTES.md) | Python/Pygame 개념·현재 코드 분석·연습과 해설 |
 | [WEB_REVIEW](docs/WEB_REVIEW.md) | 웹 구현 검토·검사 범위와 한계·개선 사항 |
+| [계절 이벤트](docs/SEASONAL_EVENTS.md) | v2 PNG 9종·첫 사계절 보호·계절 예약·환경 물리·VFX의 구현과 검증 |
 | [WEB_STUDY](docs/WEB_STUDY.md) | HTML/CSS/JavaScript 학습과 코드 읽기·작은 실습 |
 | [LEARNING_ROADMAP](docs/LEARNING_ROADMAP.md) | 기초부터 주 15시간·10주 계획, 코드 리뷰 순서·독립 제작 완료 기준 |
 | [GAME_AI_STUDY](docs/GAME_AI_STUDY.md) | 향후 규칙 NPC→행동 기록→BC/RL→난이도 조절의 계약·평가·공식 자료 |

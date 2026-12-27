@@ -1,5 +1,6 @@
 // Browser-only port of backend.py, obstacles.py, patterns.py, season.py and
 // difficulty.py. All coordinates below are logical pixels, independent of CSS.
+import { SeasonalEvents } from './seasonal-events.js?v=20261227-seasonal-preview-1';
 export const RULES = Object.freeze({
   width: 640, height: 360, playerX: 25, groundY: 242,
   physicsHz: 60, gravity: 0.68, jumpSpeed: -15,
@@ -84,17 +85,21 @@ export function masksOverlap(a, ax, ay, b, bx, by) {
 }
 
 export class GameEngine {
-  constructor(manifest, { random = Math.random } = {}) {
+  constructor(manifest, { random = Math.random, seasonalRandom = Math.random,
+    seasonalConfig = {}, seasonalDebug = false } = {}) {
     this.manifest = manifest;
     this.random = random;
     this.playerX = RULES.playerX;
     this.groundY = RULES.groundY;
+    this.seasonal = new SeasonalEvents({ random: seasonalRandom, config: seasonalConfig, debug: seasonalDebug });
     this.reset();
   }
 
   reset() {
     this.playerY = this.groundY;
     this.velocityY = 0;
+    this.jumpGravity = RULES.gravity;
+    this.jumpInitialSpeed = RULES.jumpSpeed;
     this.isJumping = false;
     this.elapsed = 0;
     this.animationTick = 0;
@@ -106,6 +111,7 @@ export class GameEngine {
     this.patternQueue = [];
     this.currentPattern = [];
     this.firstObstacle = true;
+    this.seasonal.reset(this.seasonWindow);
     this.spawnObstacle();
   }
 
@@ -114,6 +120,29 @@ export class GameEngine {
   get cycle() { return Math.floor(this.totalSlots / 8); }
   get difficulty() { return difficultyForSlot(this.totalSlots); }
   get speedMultiplier() { return speedForSlot(this.totalSlots); }
+  get effectiveSpeedMultiplier() { return this.speedMultiplier * this.seasonal.speedFactor; }
+  get baseWorldPixelsPerSecond() { return RULES.obstacleSpeed * RULES.physicsHz * this.speedMultiplier; }
+  get worldPixelsPerSecond() { return RULES.obstacleSpeed * RULES.physicsHz * this.effectiveSpeedMultiplier; }
+  get worldWidth() { return RULES.width; }
+  get recoverySeconds() {
+    const modifiers = this.seasonal.jumpModifiers;
+    const flight = -(2 * RULES.jumpSpeed * modifiers.jump / (RULES.gravity * modifiers.gravity) + 1)
+      / RULES.physicsHz;
+    const airborneFlight = this.isJumping
+      ? -(2 * this.jumpInitialSpeed / this.jumpGravity + 1) / RULES.physicsHz : 0;
+    return Math.max(this.difficulty.recoverySeconds, flight + 0.18, airborneFlight + 0.18);
+  }
+  get seasonWindow() {
+    // Backgrounds already alternate day/night in one season. This is a view of
+    // their existing clock; event rules never own or extend this interval.
+    const pair = Math.floor(this.totalSlots / 2);
+    const start = pair * 2 * RULES.slotSeconds;
+    return { season: ['spring', 'summer', 'autumn', 'winter'][pair % 4],
+      ordinal: pair + 1, start, end: start + 2 * RULES.slotSeconds,
+      now: this.elapsed, night: this.slot % 2 === 1 };
+  }
+  forceSeasonalEvent(id, options) { return this.seasonal.force(id, this.seasonWindow, options); }
+  clearSeasonalEvent() { if (this.seasonal.debug) this.seasonal.clear(this.seasonWindow); }
   get playerFrame() { return this.isJumping ? 0 : Math.floor(this.animationTick / RULES.frameTicks); }
   get backgroundFrom() { return this.totalSlots ? (this.totalSlots - 1) % 8 : 0; }
   get backgroundTo() { return this.slot; }
@@ -213,11 +242,17 @@ export class GameEngine {
     if (flying) y = this.groundY - { high: 72, middle: 2, low: -92 }[flightLevel] - height;
     else if (WAVE.includes(name) || CHICKEN.includes(name) || name === 'hsucat_run.png'
       || name === 'sj.png' || SJ.includes(name)) y = RULES.height - height - 2;
-    const recovery = this.difficulty.recoverySeconds;
+    const recovery = this.recoverySeconds;
     const futureSlot = this.totalSlots + Math.ceil(recovery / RULES.slotSeconds);
-    const approachSpeed = RULES.obstacleSpeed * RULES.physicsHz * speedForSlot(futureSlot);
-    const x = this.firstObstacle ? RULES.width
+    const environmentalRecovery = this.seasonal.state === 'ACTIVE'
+      ? Math.max(1, this.seasonal.speedFactor,
+        this.seasonal.eventId === 'WINTER_ICE' ? this.seasonal.definition.speed : 1) : 1;
+    const approachSpeed = RULES.obstacleSpeed * RULES.physicsHz * speedForSlot(futureSlot) * environmentalRecovery;
+    let x = this.firstObstacle ? RULES.width
       : Math.max(RULES.width, this.playerX + this.manifest.player.width + approachSpeed * recovery);
+    for (const item of this.seasonal.objects) {
+      if (!item.dangerous) x = Math.max(x, item.x + item.width + approachSpeed * recovery);
+    }
     const o = this.obstacle = {
       name, x, y, width, height, spawnX: x, groundY: y,
       animationTick: 0, flightLevel, jump: null, members: [], passed: false,
@@ -296,7 +331,11 @@ export class GameEngine {
 
   jump() {
     if (this.paused || this.gameOver || this.isJumping) return false;
-    this.velocityY = RULES.jumpSpeed;
+    this.seasonal.synchronize(this.seasonWindow);
+    const modifiers = this.seasonal.jumpModifiers;
+    this.velocityY = RULES.jumpSpeed * modifiers.jump;
+    this.jumpInitialSpeed = this.velocityY;
+    this.jumpGravity = RULES.gravity * modifiers.gravity;
     this.isJumping = true;
     return true;
   }
@@ -306,7 +345,7 @@ export class GameEngine {
   scrollBackground(dt) {
     const width = this.manifest.backgrounds[0].width;
     this.backgroundX = -((-this.backgroundX
-      + RULES.backgroundSpeed * this.speedMultiplier * Math.max(0, dt) * RULES.physicsHz) % width);
+      + RULES.backgroundSpeed * this.effectiveSpeedMultiplier * Math.max(0, dt) * RULES.physicsHz) % width);
   }
 
   awardPassBonuses() {
@@ -333,14 +372,15 @@ export class GameEngine {
   }
 
   updateStep(step) {
+    this.seasonal.update(step / RULES.physicsHz, this);
     this.scrollBackground(step / RULES.physicsHz);
     if (!this.isJumping) {
       this.animationTick = (this.animationTick + step)
         % (this.manifest.player.frames.length * RULES.frameTicks);
     }
     if (this.isJumping) {
-      this.playerY += this.velocityY * step + RULES.gravity * step * (step + 1) / 2;
-      this.velocityY += RULES.gravity * step;
+      this.playerY += this.velocityY * step + this.jumpGravity * step * (step + 1) / 2;
+      this.velocityY += this.jumpGravity * step;
       if (this.playerY >= this.groundY) {
         this.playerY = this.groundY;
         this.velocityY = 0;
@@ -348,13 +388,16 @@ export class GameEngine {
       }
     }
     const o = this.obstacle;
-    o.x -= RULES.obstacleSpeed * this.speedMultiplier * step;
+    const displacement = RULES.obstacleSpeed * this.effectiveSpeedMultiplier * step;
+    o.x -= displacement;
+    this.seasonal.scrollObjects(displacement, this);
     if (o.jump) o.y = o.groundY + o.jump.offset(o.x);
     o.animationTick += step;
     this.awardPassBonuses();
     if (this.collides()) {
       this.gameOver = true;
       this.deathObstacle = o.name;
+      this.seasonal.stop(this.seasonWindow, o.name);
       return;
     }
     if (o.x + o.width < 0) this.spawnObstacle();
@@ -365,12 +408,13 @@ export class GameEngine {
     const seconds = Number.isFinite(dt) ? Math.max(0, dt) : 0;
     const previousSeconds = Math.floor(this.elapsed + 1e-9);
     this.elapsed += seconds;
+    this.seasonal.synchronize(this.seasonWindow);
     this.score += Math.floor(this.elapsed + 1e-9) - previousSeconds;
     // Match the reference: clocks use elapsed time, movement catches up at most
     // 100 ms, split further at high speed so collision checks never skip bodies.
     let remaining = Math.min(seconds, 0.1) * RULES.physicsHz;
     while (remaining > 1e-9 && !this.gameOver) {
-      const step = Math.min(remaining, 1 / this.speedMultiplier);
+      const step = Math.min(remaining, 1 / this.effectiveSpeedMultiplier);
       this.updateStep(step);
       remaining -= step;
     }
