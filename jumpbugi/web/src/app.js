@@ -1,9 +1,11 @@
-import { GameEngine } from './engine.js?v=20261227-seasonal-preview-1';
-import { PlayerStore } from './storage.js?v=20261227-seasonal-preview-1';
-import { serverConfiguration, BrowserServerSync } from './api.js?v=20261227-seasonal-preview-1';
-import { GameAudio } from './audio.js?v=20261227-seasonal-preview-1';
-import { SEASONAL_EVENTS } from './seasonal-events.js?v=20261227-seasonal-preview-1';
-import { SeasonalVFX, SEASONAL_ASSETS } from './seasonal-vfx.js?v=20261227-seasonal-preview-1';
+import { GameEngine } from './engine.js?v=20261228-parry-1';
+import { PlayerStore, GAME_VERSION } from './storage.js?v=20261228-parry-1';
+import { serverConfiguration, BrowserServerSync } from './api.js?v=20261228-parry-1';
+import { GameAudio } from './audio.js?v=20261228-parry-1';
+import { SwipeInput } from './parry.js?v=20261228-parry-1';
+import { PARRY_MANIFEST_PATH, parryImagePaths, drawShell, drawDeflections } from './parry-renderer.js?v=20261228-parry-1';
+import { SEASONAL_EVENTS } from './seasonal-events.js?v=20261228-parry-1';
+import { SeasonalVFX, SEASONAL_ASSETS } from './seasonal-vfx.js?v=20261228-parry-1';
 
 const WIDTH = 640;
 const HEIGHT = 360;
@@ -17,6 +19,10 @@ const seasonalDebug = new URLSearchParams(location.search).get('seasonDebug') ==
 const overlays = ['loading', 'ready', 'pause', 'result'];
 let engine;
 let manifest;
+let parryAssets;
+const gesture = new SwipeInput();
+const crouchSources = new Set();
+let observedParryCount = 0;
 let introArtwork;
 let phase = 'loading';
 let introElapsed = 0;
@@ -260,7 +266,7 @@ function refreshUI(force = false) {
 function start() {
   if (phase !== 'ready') return;
   beginAudioRun();
-  currentRunId = seasonalDebug ? null : serverSync.beginRun();
+  currentRunId = seasonalDebug ? null : serverSync.beginRun({ gameVersion: GAME_VERSION });
   transitionElapsed = 0;
   changePhase('transition');
   canvas.focus({ preventScroll: true });
@@ -269,9 +275,11 @@ function start() {
 function restart() {
   if (phase !== 'gameover') return;
   engine.reset();
+  resetPlayerInput();
+  observedParryCount = 0;
   seasonalVfx.reset();
   beginAudioRun();
-  currentRunId = seasonalDebug ? null : serverSync.beginRun();
+  currentRunId = seasonalDebug ? null : serverSync.beginRun({ gameVersion: GAME_VERSION });
   recorded = false;
   changePhase('playing');
   canvas.focus({ preventScroll: true });
@@ -292,6 +300,7 @@ function togglePause() {
 
 function pauseForBackground() {
   previousTime = null;
+  resetPlayerInput();
   if (phase === 'playing' && !engine.gameOver) {
     engine.setPaused(true);
     gameAudio.setPaused(true);
@@ -302,6 +311,7 @@ function pauseForBackground() {
 function finishRun() {
   if (recorded) return;
   recorded = true;
+  resetPlayerInput();
   gameAudio.gameOver();
   if (seasonalDebug) {
     changePhase('gameover');
@@ -410,7 +420,10 @@ function draw() {
     const frames = manifest.obstacles[part.name].frames;
     drawFrame(frames[part.frame % frames.length], part.x, part.y);
   }
-  drawFrame(manifest.player.frames[engine.playerFrame], engine.playerX, engine.playerY);
+  drawDeflections(context, engine, images);
+  if (!drawShell(context, engine, images, parryAssets)) {
+    drawFrame(manifest.player.frames[engine.playerFrame], engine.playerX, engine.playerY);
+  }
   seasonalVfx.drawForeground(context, engine);
   seasonalVfx.drawHUD(context, engine);
 }
@@ -449,6 +462,8 @@ function frame(now) {
     }
   } else if (phase === 'playing') {
     engine.update(dt);
+    if (engine.parryCount > observedParryCount) gameAudio.parry();
+    observedParryCount = engine.parryCount;
     seasonalVfx.update(Math.min(dt, 0.1), engine);
     gameAudio.observeScore(engine.score);
     if (engine.gameOver) finishRun();
@@ -467,10 +482,13 @@ async function load() {
     const response = await fetch('./assets/manifest.json');
     if (!response.ok) throw new Error(`자산 목록을 읽지 못했어요 (${response.status}).`);
     manifest = await response.json();
+    const parryResponse = await fetch(PARRY_MANIFEST_PATH);
+    if (!parryResponse.ok) throw new Error('등딱지 이미지를 읽지 못했어요.');
+    parryAssets = await parryResponse.json();
     const paths = [...new Set([manifest.intro.file, ...manifest.backgrounds.map(asset => asset.file),
       ...manifest.player.frames.map(asset => asset.file),
       ...Object.values(manifest.obstacles).flatMap(asset => asset.frames.map(frame => frame.file)),
-      ...SEASONAL_ASSETS])];
+      ...SEASONAL_ASSETS, ...parryImagePaths(parryAssets)])];
     let loaded = 0;
     await Promise.all(paths.map(path => new Promise((resolve, reject) => {
       const image = new Image();
@@ -484,7 +502,7 @@ async function load() {
       image.src = new URL(path, document.baseURI).href;
     })));
     introArtwork = prepareIntroArtwork(images.get(manifest.intro.file));
-    engine = new GameEngine(manifest, { seasonalDebug });
+    engine = new GameEngine(manifest, { seasonalDebug, parryAssets });
     seasonalVfx = new SeasonalVFX({ images,
       compact: matchMedia('(pointer: coarse), (max-width: 700px)').matches });
     if (seasonalDebug) {
@@ -523,22 +541,69 @@ document.addEventListener('keydown', unlockAudio, { capture: true });
 
 document.addEventListener('keydown', event => {
   if (!$('nickname-form').hidden) return;
-  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+  if (event.repeat) {
+    if (phase === 'playing' && event.code === 'ArrowDown') event.preventDefault();
+    return;
+  }
+  if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return;
   if (event.code === 'Tab' || ['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight'].includes(event.code)) return;
   if (event.target.closest('button, a, summary') && event.code !== 'Escape') return;
   if (phase === 'ready') { event.preventDefault(); start(); }
   else if (phase === 'playing' && event.code === 'Escape') { event.preventDefault(); togglePause(); }
   else if (phase === 'playing' && event.code === 'Space') { event.preventDefault(); jump(); }
+  else if (phase === 'playing' && event.code === 'ArrowDown') {
+    event.preventDefault(); holdCrouch('keyboard');
+  }
   else if (phase === 'gameover' && event.code === 'Enter') { event.preventDefault(); restart(); }
   else if (['Space', 'ArrowUp', 'ArrowDown'].includes(event.code) && event.target === canvas) event.preventDefault();
 });
+document.addEventListener('keyup', event => {
+  if (event.code === 'ArrowDown') releaseCrouch('keyboard');
+});
+
+function holdCrouch(source) {
+  if (phase !== 'playing' || engine.paused || engine.gameOver) return;
+  if (crouchSources.has(source)) return;
+  if (!crouchSources.size && !engine.setCrouching(true)) return;
+  crouchSources.add(source);
+}
+function releaseCrouch(source) {
+  crouchSources.delete(source);
+  if (!crouchSources.size) engine?.setCrouching(false);
+}
+function resetPlayerInput() {
+  gesture.cancel();
+  crouchSources.clear();
+  engine?.setCrouching(false);
+}
+const pointerData = event => ({ pointerId: event.pointerId,
+  x: event.clientX, y: event.clientY, time: event.timeStamp });
 canvas.addEventListener('pointerdown', event => {
   if (!event.isPrimary || event.button !== 0) return;
   event.preventDefault();
   canvas.focus({ preventScroll: true });
-  jump();
+  if (event.pointerType === 'mouse' || phase === 'ready') { jump(); return; }
+  if (phase !== 'playing' || engine.paused || engine.gameOver) return;
+  if (gesture.begin(pointerData(event))) canvas.setPointerCapture?.(event.pointerId);
 });
+canvas.addEventListener('pointermove', event => {
+  if (!event.isPrimary || event.pointerType === 'mouse') return;
+  if (gesture.move(pointerData(event)) === 'crouch') holdCrouch('touch');
+});
+canvas.addEventListener('pointerup', event => {
+  if (!event.isPrimary || event.pointerType === 'mouse') return;
+  const action = gesture.end(pointerData(event));
+  releaseCrouch('touch');
+  if (action === 'jump') jump();
+  if (canvas.hasPointerCapture?.(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+});
+const cancelPointer = () => { gesture.cancel(); releaseCrouch('touch'); };
+canvas.addEventListener('pointercancel', cancelPointer);
+canvas.addEventListener('lostpointercapture', cancelPointer);
+canvas.addEventListener('contextmenu', event => event.preventDefault());
+canvas.addEventListener('dragstart', event => event.preventDefault());
+canvas.addEventListener('touchmove', event => event.preventDefault(), { passive: false });
 $('start-button').addEventListener('click', start);
 $('restart-button').addEventListener('click', restart);
 $('seasonal-force').addEventListener('click', () => {

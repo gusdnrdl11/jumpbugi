@@ -41,21 +41,37 @@ def verify(root):
             'Web game version differs from release metadata.')
     validator = next(node for node in server.body if isinstance(node, ast.FunctionDef)
                      and node.name == 'validate_public_run')
-    supported = [node.comparators[0].value for node in ast.walk(validator)
-                 if isinstance(node, ast.Compare) and isinstance(node.left, ast.Attribute)
-                 and node.left.attr == 'game_version' and len(node.ops) == 1
-                 and isinstance(node.ops[0], ast.NotEq) and isinstance(node.comparators[0], ast.Constant)]
-    require(supported == [game_version], 'Server validator does not accept this web game version; update the compatible backend first.')
+    policy_node = next((node.value for node in server.body if isinstance(node, ast.Assign)
+                        and any(isinstance(target, ast.Name) and target.id == 'GAME_BONUS_LIMITS'
+                                for target in node.targets)), None)
+    try:
+        policies = ast.literal_eval(policy_node)
+    except (ValueError, TypeError):
+        policies = {}
+    require(isinstance(policies, dict) and game_version in policies
+            and any(isinstance(node, ast.Name) and node.id == 'GAME_BONUS_LIMITS'
+                    for node in ast.walk(validator)),
+            'Server validator does not accept this web game version; update the compatible backend first.')
+    require(policies == {'0.1.0': 10, '0.2.0': 20},
+            'Server validator must preserve the legacy score cap and the separate parry score cap.')
     versions = [(keyword.value.value if isinstance(keyword.value, ast.Constant)
                  else constants.get(keyword.value.id)) for node in ast.walk(server)
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'FastAPI'
                 for keyword in node.keywords if keyword.arg == 'version'
                 and isinstance(keyword.value, (ast.Constant, ast.Name))]
     require(versions == [release.get('api_version')], 'FastAPI version differs from release metadata.')
-    require(release.get('required_capabilities') == ['offline_analysis_v1']
+    expected_capabilities = ['offline_analysis_v1']
+    if game_version == '0.2.0':
+        expected_capabilities.append('parry_scoring_v1')
+    require(release.get('required_capabilities') == expected_capabilities
             and constants.get('OFFLINE_CAPABILITY') == 'offline_analysis_v1'
             and "OFFLINE_ANALYSIS_CAPABILITY = 'offline_analysis_v1'" in api,
             'Web/backend offline analysis capability contract differs.')
+    if game_version == '0.2.0':
+        require(constants.get('PARRY_CAPABILITY') == 'parry_scoring_v1'
+                and "PARRY_SCORING_CAPABILITY = 'parry_scoring_v1'" in api
+                and 'supported_game_versions' in api and 'parry_start_supported' in api,
+                'Web/backend parry capability contract differs.')
     require(f"CLOUD_API_BASE = '{API}'" in api, 'Web API target differs from the official Oracle address.')
     marker = release.get('release')
     require(isinstance(marker, str) and bool(re.fullmatch(r'[a-zA-Z0-9._-]+', marker)), 'Invalid web release marker.')

@@ -1,5 +1,7 @@
 # 점프부기 웹 버전 스터디 — 코드에서 전체 구조까지
 
+**2026-12-29 패링 로컬 후보:** 웹 `0.4.0`·`20261228-parry-1`/게임 기록 `0.2.0`에는 아래 키·아래 스와이프의 250ms 패링과 유지 숙이기가 있습니다. 모바일은 touch down 직후가 아니라 짧은 터치를 떼었을 때 점프하며 스와이프와 중복하지 않습니다. [7-3의 입력→성공→그리기 흐름](#7-3-같은-아래-입력에서-숙이기와-패링을-나누기)과 [패링 관리본](PARRY.md)을 참고하세요. 이는 로컬 후보이며 아래 과거 공개 배포 기록과 구분합니다. 운영 API·DB·Push·공개 웹 배포는 이번 범위가 아닙니다.
+
 **2026-12-04 운영 반영 완료:** 웹/API `0.2.0`·게임 기록 계약 `0.1.0`·릴리스 `20261203-offline-analysis-1`입니다. 기존 검증 기록과 새 미검증 오프라인 분석 기록을 분리했습니다. 기능 커밋 `282b08d`의 공식 배포·공개 검증 24판/분석 21판·SQL/CSV·새 데이터 백업/독립 복원이 PASS이며 [최종 보고서](OFFLINE_ANALYTICS_RELEASE_2026-12-04.md)의 기술 GO·실물 기기/GUI 미확인을 구분합니다. 읽기 전에 [15-5의 작은 데이터 예제](#15-5-오프라인-분석-기록과-공식-랭킹을-구분하기)만 보아도 새 흐름을 비교할 수 있습니다.
 
 **2026-12-02 식별 개선 공개 이력:** 당시 기록/API 버전은 `0.1.0`, 공개 웹 릴리스는 **`20261202-identity-1`**입니다. 커밋 `d0902ce`의 [공식 Actions](https://github.com/gusdnrdl11/jumpbugi/actions/runs/46903478524)가 성공했고 공개 13파일과 commit manifest 일치를 확인했습니다. 브라우저 ID와 랭킹 UUID를 분리하며 닉네임 변경은 새 사용자로 시작합니다. Node **114개**·로컬 PostgreSQL/API **28개**·격리 오프라인 브라우저 **24묶음** 등은 [식별 개선 검사](IDENTITY_CHANGE_2026-12-02.md)의 범위를 따릅니다. 이전 오디오판 `20261201-audio-1`도 `97fd862`에서 공개 반영을 확인했으며, 당시 음원 검사와 실물 청취의 경계는 [WEB_REVIEW](WEB_REVIEW.md)에 보존합니다.
@@ -253,7 +255,7 @@ else if (phase === 'playing' && event.code === 'Space') {
 
 `app.js`의 `jump()`는 시작 대기라면 `start()`를 부르고, 정상 플레이 중이며 정지·게임오버가 아니라면 `engine.jump()`를 부릅니다. 따라서 시작에 쓴 Space가 바로 점프에도 중복 사용되지 않습니다.
 
-터치는 Canvas의 `pointerdown` 이벤트로 같은 `jump()`에 연결됩니다. PC와 모바일에 서로 다른 물리 엔진이 있는 것이 아닙니다.
+마우스 클릭과 시작 대기 화면은 기존 `pointerdown` 흐름을 유지합니다. 정상 플레이의 모바일 터치는 `pointerdown`에서 시작 좌표·시간만 기록하고 짧은 입력을 `pointerup`으로 끝냈을 때 같은 `jump()`를 부릅니다. 아래 스와이프는 손을 떼기 전에 숙이기를 시도하며 종료 시 점프하지 않습니다. PC와 모바일은 같은 엔진을 사용하고 입력을 판별하는 단계만 다릅니다.
 
 키보드 처리 앞부분은 길게 눌러 발생한 반복 입력, Ctrl 같은 조합키, 글자 입력 중인 요소 등을 걸러 냅니다. 버튼에 키보드 초점이 있을 때는 해당 버튼의 기본 키보드 조작이 작동하도록 처리합니다.
 
@@ -261,12 +263,16 @@ else if (phase === 'playing' && event.code === 'Space') {
 
 ### 7-2. 점프 가능 여부는 engine.js가 결정한다
 
-`GameEngine`의 실제 `jump()`입니다.
+`GameEngine`의 실제 `jump()`입니다. 계절 계수를 점프 시작 때 확정하고 숙이는 동안에는 새 점프를 시작하지 않습니다.
 
 ```javascript
 jump() {
-  if (this.paused || this.gameOver || this.isJumping) return false;
-  this.velocityY = RULES.jumpSpeed;
+  if (this.paused || this.gameOver || this.isJumping || this.parry.held) return false;
+  this.seasonal.synchronize(this.seasonWindow);
+  const modifiers = this.seasonal.jumpModifiers;
+  this.velocityY = RULES.jumpSpeed * modifiers.jump;
+  this.jumpInitialSpeed = this.velocityY;
+  this.jumpGravity = RULES.gravity * modifiers.gravity;
   this.isJumping = true;
   return true;
 }
@@ -274,12 +280,31 @@ jump() {
 
 한 줄씩 읽으면 다음 뜻입니다.
 
-1. 정지·게임오버·이미 점프 중이라면 새 점프를 시작하지 않습니다.
-2. 세로 속도를 `-15`로 바꿉니다.
+1. 정지·게임오버·이미 점프 중·숙이기 유지 중이면 새 점프를 시작하지 않습니다.
+2. 기본 세로 속도 `-15`에 현재 계절의 점프 계수를 적용하고 중력도 시작 값으로 확정합니다.
 3. 점프 중이라는 표시를 켭니다.
 4. 실제 위치 변화는 이후 `updateStep()`에서 일어납니다.
 
 즉, 키 입력을 받는 순간 캐릭터를 위로 순간이동시키는 방식이 아닙니다. **점프를 시작할 속도를 주고, 시간에 따라 위치를 계산합니다.**
+
+### 7-3. 같은 아래 입력에서 숙이기와 패링을 나누기
+
+`web/src/parry.js`의 `SwipeInput`은 입력을 구분하고 `ShellParry`는 회전 시간과 성공 사용 여부를 관리합니다. `app.js`가 입력의 뜻을 엔진에 전달하고, 실제 성공·점수는 엔진이 결정한 뒤 렌더러와 오디오가 그 결과를 읽습니다.
+
+```text
+PC ArrowDown / 모바일 아래 25 CSS px
+  → holdCrouch → GameEngine.setCrouching(true) → ShellParry.press()
+  → PARRY 250ms: 실제 마스크 접촉이면 resolveParry()
+  → 대상 isParried + 20점 + deflections 객체
+  → drawDeflections()와 GameAudio.parry()
+  → 입력을 계속 유지하면 CROUCH, 해제하면 RUNNING
+```
+
+기존 일반 통과 10점과 같은 대상의 패링 20점을 동시에 주지 않습니다. 한 입력은 한 대상만 성공하고 계속 누른다고 회전이 반복되지 않습니다. 시작 후 650ms의 재사용 제한이 지나도 기존 누름은 새 패링이 되지 않으므로 해제 후 새 입력이 필요합니다. 일반 숙이기는 무적이 아닙니다. 특히 낮은 비행은 기존 높이 그대로라 점프 또는 정확한 타이밍의 패링으로 피합니다.
+
+그림을 읽을 때 `parryFrame`의 0~4가 플레이어의 180도 좌우 회전 원화를 고른다는 점을 보세요. 플레이어 Canvas를 바퀴처럼 돌리는 코드가 아닙니다. 실제 Canvas의 `translate/rotate`는 튕겨 나가는 장애물을 그릴 때 사용합니다. 회전 프레임의 폭이 달라도 충돌 영역은 고정 mask 하나를 쓰고 바닥은 기존 달리기의 119 offset에 맞춥니다.
+
+직접 따라갈 때는 `playerBody`가 어떤 mask와 좌표를 고르는지, `resolveParry`가 언제 대상에 표시를 남기는지, `awardPassBonuses`가 그 표시를 왜 확인하는지만 먼저 읽어 보세요. 서버는 화면 입력을 재생하지 않고 결과 요약을 검사하므로 버전별 10/20 상한과 브라우저의 capability 보류가 필요합니다. 실제 명세·검사 범위는 [패링 관리본](PARRY.md)에 있습니다. 예제만 읽고 운영 서버에서 시험 요청을 보내지는 않습니다.
 
 ## 8. 좌표와 시간: 웹 화면이 커져도 같은 게임인 이유
 
@@ -352,14 +377,14 @@ let remaining = Math.min(seconds, 0.1) * RULES.physicsHz;
 `updateStep(step)`의 점프 계산 핵심은 다음 두 줄입니다.
 
 ```javascript
-this.playerY += this.velocityY * step + RULES.gravity * step * (step + 1) / 2;
-this.velocityY += RULES.gravity * step;
+this.playerY += this.velocityY * step + this.jumpGravity * step * (step + 1) / 2;
+this.velocityY += this.jumpGravity * step;
 ```
 
 처음에는 식 전체를 외우지 말고 역할을 구분하세요.
 
 - `velocityY`는 현재 위아래 속도입니다.
-- `gravity`는 아래쪽으로 속도를 계속 바꿉니다.
+- `jumpGravity`는 점프 시작 때 확정한 중력이며 아래쪽으로 속도를 계속 바꿉니다. 아래 숫자 예시는 계절 효과가 없는 기본 `0.68`입니다.
 - 첫째 줄은 위치를 바꾸고, 둘째 줄은 다음 계산에서 쓸 속도를 바꿉니다.
 - `step * (step + 1) / 2` 부분은 기준 물리 틱과 쪼갠 시간 계산을 맞추는 항입니다.
 
@@ -399,8 +424,9 @@ frame(now)
   │         ├─ 배경 스크롤
   │         ├─ 부기 달리기/점프 갱신
   │         ├─ 장애물 이동·동작 갱신
-  │         ├─ 통과 보너스 반영
-  │         ├─ 충돌 확인 → gameOver 설정
+  │         ├─ 일반 통과 보너스 반영(패링 대상 제외)
+  │         ├─ 유효 패링 접촉 → 대상 제외/20점/튕김, 패링 시간 갱신
+  │         ├─ 남은 실제 충돌 확인 → gameOver 설정
   │         └─ 화면 밖 장애물 교체
   ├─ gameOver이면 finishRun()
   ├─ draw()로 Canvas 다시 그리기
@@ -409,7 +435,7 @@ frame(now)
 
 **계산하는 함수와 그리는 함수를 구분하는 것**이 구조 이해의 핵심입니다. `draw()`는 “이 위치가 맞는지”를 계산하기보다 엔진이 가진 값을 읽어 그림을 그립니다.
 
-`draw()`는 흰 도화지를 채운 뒤 이전 배경과 다음 배경, 장애물, 부기를 순서대로 그립니다. 시작 단계에서는 같은 함수가 인트로나 전환 화면을 그립니다.
+`draw()`는 흰 도화지를 채운 뒤 이전 배경과 다음 배경, 지면 이벤트, 장애물과 튕김, 부기/등딱지, 전경 입자와 이벤트 HUD를 순서대로 그립니다. 시작 단계에서는 같은 함수가 인트로나 전환 화면을 그립니다.
 
 `refreshUI()`는 점수·표시 시간·단계가 같으면 DOM을 매번 다시 고치지 않습니다. 반면 Canvas는 새 화면을 계속 그립니다. 화면 갱신 방식이 서로 다릅니다.
 
@@ -431,14 +457,14 @@ frame(now)
 
 `collides()` → `drawParts` → `masksOverlap(...)` 순서로 코드를 읽으세요.
 
-1. 현재 부기 애니메이션 프레임의 마스크를 고릅니다.
+1. `playerBody`가 달리기/점프라면 기존 프레임 mask를, 지상 숙이기/패링이라면 고정 등딱지 mask와 바닥에 맞춘 좌표를 고릅니다.
 2. 현재 장애물의 실제 표시 프레임과 좌표를 가져옵니다.
 3. 겹칠 수 있는 사각형 범위부터 계산합니다.
 4. 그 범위에서 양쪽이 모두 `'1'`인 픽셀을 찾습니다.
 
 그릴 때와 검사할 때 모두 `Math.trunc()` 기준의 정수 좌표를 사용합니다. 장애물 그림과 충돌 좌표가 서로 다른 반올림을 쓰지 않도록 한 것입니다.
 
-마스크는 브라우저에서 PNG를 보고 매번 새로 만드는 것이 아닙니다. `export_assets.py`가 Pygame에서 준비한 마스크를 JSON으로 저장합니다. 원본 기준의 알파 임계값과 장애물 윤곽을 안쪽으로 줄이는 여유도 포함됩니다. 구덩이형은 전용 충돌 프레임을 준비하는 경우도 있어 모든 눈에 보이는 장식 픽셀이 충돌 몸체라고 생각하면 안 됩니다.
+마스크는 브라우저에서 PNG를 보고 매번 새로 만드는 것이 아닙니다. 새 등딱지는 `prepare_parry_assets.py`가 5프레임의 alpha 128 이상 영역을 합쳐 고정 mask로 저장합니다. `export_assets.py`가 Pygame에서 준비한 마스크를 JSON으로 저장합니다. 원본 기준의 알파 임계값과 장애물 윤곽을 안쪽으로 줄이는 여유도 포함됩니다. 구덩이형은 전용 충돌 프레임을 준비하는 경우도 있어 모든 눈에 보이는 장식 픽셀이 충돌 몸체라고 생각하면 안 됩니다.
 
 그림만 다른 크기로 교체하고 마스크를 그대로 두면 표시와 판정이 달라질 수 있습니다. 이미지·프레임·마스크를 한 묶음으로 관리하는 이유입니다.
 

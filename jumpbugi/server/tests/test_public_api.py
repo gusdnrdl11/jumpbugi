@@ -5,14 +5,16 @@ import json
 import os
 import re
 import unittest
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 import psycopg
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
-from server.main import create_app, public_origins
+from server.main import GAME_BONUS_LIMITS, RunInput, create_app, public_origins, validate_public_run
 
 
 ORIGIN = "https://gusdnrdl11.github.io"
@@ -89,6 +91,90 @@ class PublicBoundaryTests(unittest.TestCase):
                                    headers={"Content-Type": "application/json"})
             self.assertEqual(response.status_code, 422)
 
+    def test_score_contracts_keep_legacy_bounds_and_separate_parry_rules(self):
+        now = datetime.now(timezone.utc)
+        body = {"player_id": str(uuid4()), "nickname": "Score Bugi", "run_id": str(uuid4()),
+                "score": 41, "survival_time": 1, "game_version": "0.1.0",
+                "played_at": now.isoformat(), "max_speed": 1, "death_obstacle": "sj.png"}
+        self.assertEqual(GAME_BONUS_LIMITS, {"0.1.0": 10, "0.2.0": 20})
+        validate_public_run(RunInput(**body), now)
+        with self.assertRaises(HTTPException) as rejected:
+            validate_public_run(RunInput(**dict(body, score=61)), now)
+        self.assertEqual(rejected.exception.status_code, 422)
+        validate_public_run(RunInput(**dict(body, score=81, game_version="0.2.0")), now)
+        for changes in ({"score": 91}, {"score": 82}, {"score": 0}, {"max_speed": 1.18},
+                        {"game_version": "future"}, {"death_obstacle": "unknown"},
+                        {"played_at": (now - timedelta(days=8)).isoformat()}):
+            with self.subTest(changes=changes), self.assertRaises(HTTPException) as rejected:
+                validate_public_run(RunInput(**(body | {"game_version": "0.2.0"} | changes)), now)
+            self.assertEqual(rejected.exception.status_code, 422)
+
+    def test_health_advertises_parry_support_independently_of_offline_collection(self):
+        # Only database availability is stubbed. Exercise the real route and
+        # public/local mode logic without connecting to an application database.
+        for public, offline in ((True, True), (True, False), (False, True)):
+            with self.subTest(public=public, offline=offline), patch('server.main.psycopg.connect'):
+                app = create_app('postgresql://unused.invalid/test', public_mode=public,
+                                 allowed_origins=[ORIGIN], offline_analysis_enabled=offline)
+                with TestClient(app) as client:
+                    response = client.get('/api/health')
+                self.assertEqual(response.status_code, 200)
+                health = response.json()
+                self.assertEqual(health['supported_game_versions'], ['0.1.0', '0.2.0'])
+                self.assertIn('parry_scoring_v1', health['capabilities'])
+                self.assertEqual('offline_analysis_v1' in health['capabilities'], public and offline)
+
+    def test_local_parry_route_checks_aggregates_without_changing_legacy_local_or_duplicate_ack(self):
+        # A tiny in-memory SQL boundary keeps this route test independent of
+        # application data. The real model, endpoint and validator all execute.
+        now = datetime.now(timezone.utc)
+        clock = [now]
+        rows = {}
+        connection = MagicMock()
+        connection.__enter__.return_value = connection
+
+        def execute(statement, values=None, **_options):
+            cursor = MagicMock()
+            result = None
+            if statement.startswith('SELECT clock_timestamp()'):
+                result = {'now': clock[0]}
+            elif statement.startswith('SELECT * FROM runs WHERE run_id'):
+                result = rows.get(values[0])
+            elif statement.startswith('SELECT player_id FROM players'):
+                result = {'player_id': values[0]}
+            elif statement.startswith('INSERT INTO runs '):
+                result = dict(values)
+                rows[result['run_id']] = result
+            cursor.fetchone.return_value = result
+            return cursor
+
+        connection.execute.side_effect = execute
+        body = {'player_id': str(uuid4()), 'nickname': 'Route Bugi', 'run_id': str(uuid4()),
+                'score': 81, 'survival_time': 1, 'game_version': '0.2.0',
+                'played_at': now.isoformat(), 'death_obstacle': 'sj.png', 'max_speed': 1}
+        with patch('server.main.psycopg.connect', return_value=connection):
+            with TestClient(create_app('postgresql://unused.invalid/test', public_mode=False)) as client:
+                self.assertEqual(client.post('/api/runs', json=body).status_code, 201)
+                self.assertEqual(len(rows), 1)
+                for changes in ({'score': 91}, {'score': 82}, {'max_speed': 1.18},
+                                {'played_at': (now - timedelta(days=8)).isoformat()}):
+                    invalid = body | {'run_id': str(uuid4())} | changes
+                    with self.subTest(changes=changes):
+                        self.assertEqual(client.post('/api/runs', json=invalid).status_code, 422)
+                        self.assertEqual(len(rows), 1, 'Rejected new rules must not insert a run')
+                # Existing local 0.1.0 fixtures were intentionally permissive.
+                legacy = body | {'run_id': str(uuid4()), 'game_version': '0.1.0',
+                                 'score': 91, 'max_speed': 1.18}
+                self.assertEqual(client.post('/api/runs', json=legacy).status_code, 201)
+                self.assertEqual(len(rows), 2)
+                # A valid stored original remains acknowledgeable after seven
+                # days; validation must not rewrite or reject an idempotent ACK.
+                clock[0] = now + timedelta(days=8)
+                duplicate = client.post('/api/runs', json=body)
+                self.assertEqual(duplicate.status_code, 200)
+                self.assertEqual(duplicate.json()['score'], 81)
+                self.assertEqual(len(rows), 2)
+
 
 @unittest.skipUnless(os.environ.get("TEST_DATABASE_URL"), "TEST_DATABASE_URL is not set")
 class PublicApiIntegrationTests(unittest.TestCase):
@@ -136,7 +222,9 @@ class PublicApiIntegrationTests(unittest.TestCase):
 
     def test_credentials_are_hashed_and_registration_and_private_history_require_owner(self):
         self.assertEqual(self.client.get("/api/health").json(),
-                         {"status": "ok", "database": "ok", "mode": "public", "api_version": "0.2.0", "capabilities": ["offline_analysis_v1"]})
+                         {"status": "ok", "database": "ok", "mode": "public", "api_version": "0.2.0",
+                          "capabilities": ["offline_analysis_v1", "parry_scoring_v1"],
+                          "supported_game_versions": ["0.1.0", "0.2.0"]})
         response = self.register(self.player_id, "Changed Bugi")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(set(response.json()), {"player_id", "nickname", "created_at"})

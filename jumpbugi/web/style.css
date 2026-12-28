@@ -38,7 +38,7 @@ svg { display: block; width: 100%; height: 100%; }
 body[data-phase="splash"] .game-card,
 body[data-phase="ready"] .game-card { border-color: transparent; box-shadow: none; }
 .game-stage { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #fff; isolation: isolate; }
-canvas { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; outline: none; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; overscroll-behavior: contain; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; outline: none; }
 .game-hud { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 18px; border-top: 1px solid var(--border); color: #20364c; font-size: 14px; font-weight: 700; line-height: 1.4; background: #fff; }
 .game-hud > span { display: flex; align-items: baseline; gap: 8px; }
 .game-hud strong { font-size: 18px; font-variant-numeric: tabular-nums; }

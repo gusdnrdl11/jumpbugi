@@ -4,6 +4,7 @@ export const AUDIO_FILES = Object.freeze({
   jump: new URL('../assets/audio/sfx/bugijump-clean.wav', import.meta.url).href,
   gameover: new URL('../assets/audio/sfx/gameover.mp3', import.meta.url).href,
   highscore: new URL('../assets/audio/sfx/highscore.mp3', import.meta.url).href,
+  parry: new URL('../assets/audio/sfx/parry.wav', import.meta.url).href,
 });
 export const MUTED_KEY = 'jumpbugi.web.v1.sound-muted';
 
@@ -56,7 +57,7 @@ export class GameAudio {
     return Object.freeze({ muted: this.muted, blocked: this.blocked,
       unlocked: this.unlocked, titlePlaying: Boolean(this.title && !this.title.paused),
       titleLoop: this.title?.loop ?? false, titleTime: this.title?.currentTime ?? 0,
-      effectsReady: this.buffers.size === 3, contextState: this.context?.state ?? 'unavailable' });
+      effectsReady: this.buffers.size === 4, contextState: this.context?.state ?? 'unavailable' });
   }
 
   notify() { if (!this.disposed) this.onChange(this.snapshot); }
@@ -67,7 +68,7 @@ export class GameAudio {
 
   async prepareEffects() {
     if (!this.context || !this.fetch) return;
-    await Promise.all(['jump', 'gameover', 'highscore'].map(async name => {
+    await Promise.all(['jump', 'gameover', 'highscore', 'parry'].map(async name => {
       try {
         const response = await this.fetch(AUDIO_FILES[name]);
         if (!response.ok) throw new Error('Audio request failed');
@@ -199,6 +200,7 @@ export class GameAudio {
   }
 
   jump() { return this.runActive && !this.overNotified ? this.effect('jump') : false; }
+  parry() { return this.runActive && !this.overNotified ? this.effect('parry') : false; }
 
   observeScore(score) {
     if (!this.runActive || this.paused || !this.hasPreviousRecord || this.highscoreNotified

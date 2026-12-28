@@ -39,6 +39,10 @@ MAX_BODY_BYTES = 4096
 MAX_RUN_AGE = timedelta(days=7)
 API_VERSION = "0.2.0"
 OFFLINE_CAPABILITY = "offline_analysis_v1"
+PARRY_CAPABILITY = "parry_scoring_v1"
+# Keep the old game contract unchanged; the new rule can award at most twenty
+# points per handled obstacle, without awarding the ten-point pass bonus too.
+GAME_BONUS_LIMITS = {"0.1.0": 10, "0.2.0": 20}
 MIN_OFFLINE_FREE_BYTES = 1_000_000_000
 OBSTACLES = frozenset({
     "hsucat.png", "chicken.png", "sj.png", "hsucat_run.png", "hsucat_crouch.png",
@@ -227,9 +231,10 @@ def validate_public_run(run: RunInput, now: datetime):
     bonus = run.score - seconds
     slot = math.floor((elapsed + 1e-9) / 25)
     speed = min(1.75, 1.07 ** min(slot, 7) * 1.002 ** min(max(slot - 7, 0), 8))
-    if (elapsed > 21600 or run.game_version != "0.1.0" or run.death_obstacle not in OBSTACLES
+    bonus_limit = GAME_BONUS_LIMITS.get(run.game_version)
+    if (elapsed > 21600 or bonus_limit is None or run.death_obstacle not in OBSTACLES
             or abs(run.max_speed - speed) > 0.000001 or bonus < 0 or bonus % 10
-            or bonus > 10 * math.ceil(elapsed * 4)):
+            or bonus > bonus_limit * math.ceil(elapsed * 4)):
         raise HTTPException(422, "Result is outside the supported game bounds.")
     if run.played_at > now + timedelta(minutes=5) or run.played_at < now - MAX_RUN_AGE:
         raise HTTPException(422, "Result timestamp is outside the seven-day submission window.")
@@ -378,7 +383,9 @@ def create_app(database_url: str | None = None, *, public_mode: bool | None = No
             connection.execute("SELECT 1").fetchone()
         return {"status": "ok", "database": "ok", **({"mode": "public"} if public else {}),
                 "api_version": API_VERSION,
-                "capabilities": [OFFLINE_CAPABILITY] if public and offline_enabled else []}
+                "supported_game_versions": list(GAME_BONUS_LIMITS),
+                "capabilities": ([OFFLINE_CAPABILITY] if public and offline_enabled else [])
+                                + [PARRY_CAPABILITY]}
 
     @app.post("/api/players", status_code=201)
     def register_player(player: PlayerInput, response: Response, request: Request):
@@ -450,6 +457,11 @@ def create_app(database_url: str | None = None, *, public_mode: bool | None = No
                         raise HTTPException(422, "A valid server run start is required.")
                     if run.survival_time > (now - start["started_at"]).total_seconds() + 5:
                         raise HTTPException(422, "Survival time exceeds server elapsed time.")
+                elif run.game_version == "0.2.0":
+                    # Preserve the legacy permissive local-development contract,
+                    # but apply the new parry aggregate rules in both API modes.
+                    now = connection.execute("SELECT clock_timestamp() AS now").fetchone()["now"]
+                    validate_public_run(run, now)
                 player = connection.execute(
                     "SELECT player_id FROM players WHERE player_id = %s", (run.player_id,),
                 ).fetchone()
@@ -468,9 +480,10 @@ def create_app(database_url: str | None = None, *, public_mode: bool | None = No
                     if public:
                         connection.execute(
                             "UPDATE run_ingest_registry SET verified_at = clock_timestamp(), "
-                            "validation_policy = 'public-aggregate-v1' WHERE run_id = %s "
+                            "validation_policy = %s WHERE run_id = %s "
                             "AND player_id = %s AND collection_mode = 'online'",
-                            (run.run_id, run.player_id),
+                            ("public-aggregate-v1" if run.game_version == "0.1.0"
+                             else "public-aggregate-parry-v1", run.run_id, run.player_id),
                         )
                     return row
                 # Another request may have committed the same ID after the SELECT.

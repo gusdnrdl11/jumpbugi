@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PlayerStore } from '../src/storage.js';
+import { PlayerStore, GAME_VERSION } from '../src/storage.js';
 
 class MemoryStorage {
   constructor() { this.data = new Map(); }
@@ -35,7 +35,7 @@ test('a finished run stores identity and export-ready result metadata', () => {
   assert.equal(result.nickname, store.identity.nickname);
   assert.equal(result.score, 53);
   assert.equal(result.survival_time, 23.5);
-  assert.equal(result.game_version, '0.1.0');
+  assert.equal(result.game_version, GAME_VERSION);
   assert.equal(result.played_at, NOW);
   assert.equal(result.death_obstacle, 'sj.png');
   assert.ok(result.run_id);

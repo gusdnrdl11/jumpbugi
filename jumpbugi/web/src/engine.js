@@ -1,6 +1,7 @@
 // Browser-only port of backend.py, obstacles.py, patterns.py, season.py and
 // difficulty.py. All coordinates below are logical pixels, independent of CSS.
-import { SeasonalEvents } from './seasonal-events.js?v=20261227-seasonal-preview-1';
+import { SeasonalEvents } from './seasonal-events.js?v=20261228-parry-1';
+import { ShellParry, PARRYABLE } from './parry.js?v=20261228-parry-1';
 export const RULES = Object.freeze({
   width: 640, height: 360, playerX: 25, groundY: 242,
   physicsHz: 60, gravity: 0.68, jumpSpeed: -15,
@@ -86,12 +87,14 @@ export function masksOverlap(a, ax, ay, b, bx, by) {
 
 export class GameEngine {
   constructor(manifest, { random = Math.random, seasonalRandom = Math.random,
-    seasonalConfig = {}, seasonalDebug = false } = {}) {
+    seasonalConfig = {}, seasonalDebug = false, parryAssets = null, parryConfig = {} } = {}) {
     this.manifest = manifest;
     this.random = random;
     this.playerX = RULES.playerX;
     this.groundY = RULES.groundY;
     this.seasonal = new SeasonalEvents({ random: seasonalRandom, config: seasonalConfig, debug: seasonalDebug });
+    this.parryAssets = parryAssets;
+    this.parry = new ShellParry(parryConfig);
     this.reset();
   }
 
@@ -111,6 +114,7 @@ export class GameEngine {
     this.patternQueue = [];
     this.currentPattern = [];
     this.firstObstacle = true;
+    this.parry.reset();
     this.seasonal.reset(this.seasonWindow);
     this.spawnObstacle();
   }
@@ -144,6 +148,25 @@ export class GameEngine {
   forceSeasonalEvent(id, options) { return this.seasonal.force(id, this.seasonWindow, options); }
   clearSeasonalEvent() { if (this.seasonal.debug) this.seasonal.clear(this.seasonWindow); }
   get playerFrame() { return this.isJumping ? 0 : Math.floor(this.animationTick / RULES.frameTicks); }
+  get playerState() {
+    return this.isJumping ? 'JUMPING' : this.parry.held
+      ? (this.parry.rotating ? 'PARRY' : 'CROUCH') : 'RUNNING';
+  }
+  get parryFrame() { return this.parry.frame; }
+  get parryElapsed() { return this.parry.elapsed; }
+  get parryRemaining() { return this.parry.remaining; }
+  get parryCount() { return this.parry.successes; }
+  get deflections() { return this.parry.deflections; }
+  get shellPosition() {
+    return { x: this.playerX, y: this.groundY + this.parryAssets.groundOffset - this.parryAssets.height };
+  }
+  get playerBody() {
+    if (this.parry.held && !this.isJumping && this.parryAssets) {
+      return { ...this.shellPosition, mask: this.parryAssets.mask };
+    }
+    return { x: this.playerX, y: this.playerY,
+      mask: this.manifest.player.frames[this.playerFrame].mask };
+  }
   get backgroundFrom() { return this.totalSlots ? (this.totalSlots - 1) % 8 : 0; }
   get backgroundTo() { return this.slot; }
   get backgroundAlpha() {
@@ -321,16 +344,18 @@ export class GameEngine {
     if (o.members.length) {
       const count = this.manifest.obstacles['sj.png'].frames.length;
       const frame = Math.floor(o.animationTick / RULES.frameTicks) % count;
-      return o.members.map(member => ({
+      return o.members.map((member, memberIndex) => ({
         name: 'sj.png', frame: member.jump?.active(o.x) ? 0 : frame,
         x: Math.trunc(o.x + member.offset), y: Math.trunc(o.groundY + (member.jump?.offset(o.x) ?? 0)),
-      }));
+        memberIndex,
+      })).filter(part => !o.members[part.memberIndex].isParried);
     }
+    if (o.isParried) return [];
     return [{ name: o.name, frame: this.obstacleFrame, x: Math.trunc(o.x), y: Math.trunc(o.y) }];
   }
 
   jump() {
-    if (this.paused || this.gameOver || this.isJumping) return false;
+    if (this.paused || this.gameOver || this.isJumping || this.parry.held) return false;
     this.seasonal.synchronize(this.seasonWindow);
     const modifiers = this.seasonal.jumpModifiers;
     this.velocityY = RULES.jumpSpeed * modifiers.jump;
@@ -338,6 +363,11 @@ export class GameEngine {
     this.jumpGravity = RULES.gravity * modifiers.gravity;
     this.isJumping = true;
     return true;
+  }
+  setCrouching(value) {
+    if (!value) { this.parry.release(); return true; }
+    if (this.paused || this.gameOver || this.isJumping || !this.parryAssets) return false;
+    return this.parry.press();
   }
   setPaused(value) { if (!this.gameOver) this.paused = Boolean(value); }
   togglePause() { this.setPaused(!this.paused); return this.paused; }
@@ -353,25 +383,41 @@ export class GameEngine {
     if (o.members.length) {
       const width = this.manifest.obstacles['sj.png'].width;
       for (const member of o.members) {
-        if (!member.passed && Math.trunc(o.x + member.offset) + width <= this.playerX) {
+        if (!member.passed && !member.isParried && Math.trunc(o.x + member.offset) + width <= this.playerX) {
           this.score += RULES.passBonus;
           member.passed = true;
         }
       }
-      o.passed = o.members.every(member => member.passed);
-    } else if (!o.passed && Math.trunc(o.x) + o.width <= this.playerX) {
+      o.passed = o.members.every(member => member.passed || member.isParried);
+    } else if (!o.passed && !o.isParried && Math.trunc(o.x) + o.width <= this.playerX) {
       this.score += RULES.passBonus;
       o.passed = true;
     }
   }
 
   collides() {
-    const playerMask = this.manifest.player.frames[this.playerFrame].mask;
-    return this.drawParts.some(part => masksOverlap(playerMask, this.playerX, this.playerY,
+    const body = this.playerBody;
+    return this.drawParts.some(part => masksOverlap(body.mask, body.x, body.y,
       this.manifest.obstacles[part.name].frames[part.frame].mask, part.x, part.y));
   }
 
+  resolveParry(at) {
+    if (!this.parry.canParry(at) || !PARRYABLE[this.obstacle.name]) return false;
+    const body = this.playerBody;
+    const part = this.drawParts.find(item => masksOverlap(body.mask, body.x, body.y,
+      this.manifest.obstacles[item.name].frames[item.frame].mask, item.x, item.y));
+    if (!part) return false;
+    const target = part.memberIndex === undefined ? this.obstacle : this.obstacle.members[part.memberIndex];
+    if (target.isParried || target.passed) return false;
+    target.isParried = true;
+    target.passed = true;
+    this.score += this.parry.config.bonus;
+    this.parry.deflect(part, this.manifest.obstacles[part.name], this.worldPixelsPerSecond);
+    return true;
+  }
+
   updateStep(step) {
+    const seconds = step / RULES.physicsHz;
     this.seasonal.update(step / RULES.physicsHz, this);
     this.scrollBackground(step / RULES.physicsHz);
     if (!this.isJumping) {
@@ -394,10 +440,13 @@ export class GameEngine {
     if (o.jump) o.y = o.groundY + o.jump.offset(o.x);
     o.animationTick += step;
     this.awardPassBonuses();
+    this.resolveParry(this.parry.clock + seconds);
+    this.parry.advance(seconds);
     if (this.collides()) {
       this.gameOver = true;
       this.deathObstacle = o.name;
       this.seasonal.stop(this.seasonWindow, o.name);
+      this.parry.stop();
       return;
     }
     if (o.x + o.width < 0) this.spawnObstacle();
@@ -413,8 +462,13 @@ export class GameEngine {
     // Match the reference: clocks use elapsed time, movement catches up at most
     // 100 ms, split further at high speed so collision checks never skip bodies.
     let remaining = Math.min(seconds, 0.1) * RULES.physicsHz;
+    // Expire a real-time parry during a stalled frame before bounded physics
+    // catch-up. During normal frames its clock advances with each substep.
+    this.parry.advance(Math.max(0, seconds - 0.1));
     while (remaining > 1e-9 && !this.gameOver) {
-      const step = Math.min(remaining, 1 / this.effectiveSpeedMultiplier);
+      const collisionStep = this.parry.held ? 2 / (RULES.obstacleSpeed * this.effectiveSpeedMultiplier)
+        : 1 / this.effectiveSpeedMultiplier;
+      const step = Math.min(remaining, collisionStep);
       this.updateStep(step);
       remaining -= step;
     }

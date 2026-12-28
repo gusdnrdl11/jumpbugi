@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
-import { PlayerStore } from '../src/storage.js';
+import { PlayerStore, GAME_VERSION } from '../src/storage.js';
 import { BrowserServerSync, CLOUD_API_BASE, CLOUD_PENDING_KEY } from '../src/api.js';
 
 class MemoryStorage {
@@ -19,7 +19,8 @@ function server() {
     const body = options.body ? JSON.parse(options.body) : undefined;
     const bearer = options.headers?.Authorization;
     api.calls.push({ path, body: structuredClone(body), bearer });
-    if (path === '/api/health') return response({ api_version: '0.2.0', capabilities: ['offline_analysis_v1'] });
+    if (path === '/api/health') return response({ api_version: '0.2.0',
+      capabilities: ['offline_analysis_v1', 'parry_scoring_v1'], supported_game_versions: ['0.1.0', '0.2.0'] });
     if (path === '/api/players') {
       assert.equal(Object.hasOwn(body, 'browser_id'), false, 'Browser ID stays local');
       const old = api.players.get(body.player_id);
@@ -63,7 +64,7 @@ function sync(store, api, online = true) {
 }
 
 async function run(store, client, score = 1) {
-  const run_id = client.beginRun();
+  const run_id = client.beginRun({ gameVersion: GAME_VERSION });
   await client.active.runStarts.get(run_id);
   return store.recordRun({ run_id, score, survival_time: score, death_obstacle: 'sj.png' });
 }

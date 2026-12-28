@@ -64,6 +64,21 @@ class ReleaseContractTests(unittest.TestCase):
         path.write_text(json.dumps(release), encoding='utf-8')
         self.assertTrue(any('capability contract' in error for error in verify(root)[1]))
 
+    def test_old_game_score_limit_cannot_be_relaxed_for_parry(self):
+        root = self.candidate()
+        path = root / 'server/main.py'
+        path.write_text(path.read_text(encoding='utf-8').replace(
+            '"0.1.0": 10', '"0.1.0": 20'), encoding='utf-8')
+        self.assertTrue(any('legacy score cap' in error for error in verify(root)[1]))
+
+    def test_missing_parry_client_capability_guard_is_rejected(self):
+        root = self.candidate()
+        path = root / 'web/src/api.js'
+        path.write_text(path.read_text(encoding='utf-8').replace(
+            "PARRY_SCORING_CAPABILITY = 'parry_scoring_v1'",
+            "PARRY_SCORING_CAPABILITY = 'missing'"), encoding='utf-8')
+        self.assertTrue(any('parry capability contract' in error for error in verify(root)[1]))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -236,7 +236,7 @@ class OfflineAnalysisIntegrationTests(unittest.TestCase):
         before = self.rows("SELECT * FROM offline_analysis_runs WHERE run_id=%s", (stored["run_id"],))[0]
         with TestClient(create_app(self.database_url, public_mode=True, allowed_origins=[ORIGIN],
                                    offline_analysis_enabled=False)) as disabled:
-            self.assertEqual(disabled.get("/api/health").json()["capabilities"], [])
+            self.assertEqual(disabled.get("/api/health").json()["capabilities"], ["parry_scoring_v1"])
             start = {"player_id": self.player_id, "run_id": stored["run_id"]}
             self.assertEqual(disabled.post("/api/run-start", json=start, headers=self.headers).status_code, 409)
             self.assertEqual(disabled.post("/api/runs", json=stored, headers=self.headers).status_code, 409)

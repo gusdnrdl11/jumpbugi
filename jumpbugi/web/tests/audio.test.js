@@ -210,10 +210,10 @@ test('a new visit attempts intro playback again without changing player or pendi
   assert.ok(storage.writes.every(key => key === MUTED_KEY));
 });
 
-test('the three effects are decoded independently from title streaming', async t => {
+test('the four effects are decoded independently from title streaming', async t => {
   const { audio, requests } = setup(t);
   await audio.ready;
-  assert.deepEqual(requests.map(filename).sort(), ['bugijump-clean.wav', 'gameover.mp3', 'highscore.mp3']);
+  assert.deepEqual(requests.map(filename).sort(), ['bugijump-clean.wav', 'gameover.mp3', 'highscore.mp3', 'parry.wav']);
   assert.equal(audio.snapshot.effectsReady, true);
 });
 
@@ -409,6 +409,40 @@ test('denied local storage does not stop sound controls', async t => {
   fixture.audio.setIntro(true);
   await settle();
   assert.equal(fixture.media.paused, false);
+});
+
+test('the short parry cue decodes as non-silent unclipped PCM', () => {
+  const wav = readFileSync(new URL('../assets/audio/sfx/parry.wav', import.meta.url));
+  assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
+  assert.equal(wav.toString('ascii', 8, 12), 'WAVE');
+  assert.equal(wav.readUInt16LE(20), 1);
+  const channels = wav.readUInt16LE(22), rate = wav.readUInt32LE(24);
+  assert.equal(wav.readUInt16LE(34), 16);
+  let peak = 0;
+  for (let offset = 44; offset + 1 < wav.length; offset += 2) peak = Math.max(peak, Math.abs(wav.readInt16LE(offset)));
+  const duration = (wav.length - 44) / (channels * rate * 2);
+  assert.ok(duration >= 0.2 && duration <= 0.6);
+  assert.ok(peak > 1000 && peak < 32767);
+});
+
+test('parry playback obeys active-run, pause, mute and game-over controls', async t => {
+  const fixture = setup(t);
+  const { audio, context } = fixture;
+  await audio.ready;
+  await audio.unlock();
+  assert.equal(audio.parry(), false);
+  audio.beginRun();
+  assert.equal(audio.parry(), true);
+  assert.equal(starts(context, 'parry.wav').length, 1);
+  audio.setPaused(true);
+  assert.equal(audio.parry(), false);
+  audio.setPaused(false);
+  audio.setMuted(true);
+  assert.equal(audio.parry(), false);
+  audio.setMuted(false);
+  audio.gameOver();
+  assert.equal(audio.parry(), false);
+  assert.equal(starts(context, 'parry.wav').length, 1);
 });
 
 test('dispose prevents later title or effect playback', async t => {

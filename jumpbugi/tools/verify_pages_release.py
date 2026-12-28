@@ -29,7 +29,8 @@ def runtime_paths(web):
     manifest = json.loads((web / 'assets/manifest.json').read_text(encoding='utf-8'))
     paths = ['index.html', 'style.css', 'src/app.js', 'src/api.js', 'src/engine.js',
              'src/storage.js', 'src/audio.js', 'src/seasonal-events.js',
-             'src/seasonal-vfx.js', 'favicon.svg', 'release.json', 'assets/manifest.json',
+             'src/seasonal-vfx.js', 'src/parry.js', 'src/parry-renderer.js',
+             'assets/parry/manifest.json', 'favicon.svg', 'release.json', 'assets/manifest.json',
              manifest['intro']['file']]
     paths.extend(item['file'] for item in manifest['backgrounds'])
     paths.extend(item['file'] for item in manifest['player']['frames'])
@@ -40,6 +41,9 @@ def runtime_paths(web):
     if len(set(seasonal)) != 9:
         raise ValueError('Expected the nine preloaded seasonal runtime PNGs.')
     paths.extend(seasonal)
+    parry = json.loads((web / 'assets/parry/manifest.json').read_text(encoding='utf-8'))
+    paths.extend(frame['file'] for frame in parry['frames'])
+    paths.append(parry['base']['file'])
     result = list(dict.fromkeys(paths))
     for relative in result:
         source = local_path(web, relative)
@@ -54,7 +58,7 @@ def local_audio_checks(web):
     """Report local existence/headers without requesting remote audio content."""
     paths = ['assets/audio/bgm/titlemugic.mp3', 'assets/audio/sfx/bugijump.mp3',
              'assets/audio/sfx/bugijump-clean.wav', 'assets/audio/sfx/gameover.mp3',
-             'assets/audio/sfx/highscore.mp3']
+             'assets/audio/sfx/highscore.mp3', 'assets/audio/sfx/parry.wav']
     checks = []
     for relative in paths:
         source = local_path(web, relative)

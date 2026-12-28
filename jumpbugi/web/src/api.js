@@ -10,7 +10,12 @@ export const RETRY_BASE_MS = 5000;
 export const RETRY_MAX_MS = 60000;
 export const OFFLINE_ANALYSIS_MODE = 'offline_unverified';
 export const OFFLINE_ANALYSIS_CAPABILITY = 'offline_analysis_v1';
+export const PARRY_SCORING_CAPABILITY = 'parry_scoring_v1';
+export const PARRY_GAME_VERSION = '0.2.0';
 const CAPTURE_ORIGINS_FIELD = '__capture_v1';
+const supportsParryScoring = health => health?.api_version === '0.2.0'
+  && Array.isArray(health.capabilities) && health.capabilities.includes(PARRY_SCORING_CAPABILITY)
+  && Array.isArray(health.supported_game_versions) && health.supported_game_versions.includes(PARRY_GAME_VERSION);
 
 const validationReasons = new Map([
   ['Result is outside the supported game bounds.', 'invalid_run'],
@@ -441,7 +446,7 @@ export class LocalServerSync {
     } finally { clearTimeout(timer); }
   }
 
-  beginRun() {
+  beginRun({ gameVersion = '0.1.0' } = {}) {
     if (!this.cloud || !this.enabled) return null;
     // A finished queued round can still need its start response. Abandoned
     // rounds and rounds excluded by a full queue must not accumulate in memory.
@@ -474,6 +479,25 @@ export class LocalServerSync {
     }
     round.started = (async () => {
       try {
+        if (gameVersion === PARRY_GAME_VERSION) {
+          let supported;
+          try { supported = supportsParryScoring(await this.request('/api/health')); }
+          catch (error) {
+            if (error.status === 404) supported = false;
+            else if (!error.retryable) throw error;
+            // A failed probe does not prove an old backend. Preserve the
+            // existing start/response-loss policy when support is unknown.
+          }
+          if (supported === false) {
+            capture.parry_start_supported = false;
+            this.captures.set(runId, capture);
+            this.persistCapture(runId, capture);
+            this.state = 'error';
+            this.error = '서버가 패링 점수 규칙을 아직 지원하지 않아 이번 판은 이 브라우저에 보관됩니다.';
+            this.notify();
+            return false;
+          }
+        }
         if (this.registeredNickname !== this.identity.nickname) await this.registerIdentity();
         const started = await this.request('/api/run-start', 'POST', {
           player_id: this.identity.player_id, run_id: round.runId,
@@ -579,6 +603,17 @@ export class LocalServerSync {
     const deferred = new Set();
     let newlyRejected = false;
     let analysisSupport;
+    let health;
+    const serverHealth = async () => {
+      if (health === undefined) {
+        try { health = await this.request('/api/health'); }
+        catch (error) {
+          if (error.status !== 404) throw error;
+          health = null;
+        }
+      }
+      return health;
+    };
     try {
       if (!this.cloud || this.registeredNickname !== this.identity.nickname) await this.registerIdentity();
       do {
@@ -591,16 +626,23 @@ export class LocalServerSync {
           const capture = this.captureFor(run);
           if (capture === false) { newlyRejected = true; continue; }
           const offlineAnalysis = capture?.collection_mode === OFFLINE_ANALYSIS_MODE;
+          if (run.game_version === PARRY_GAME_VERSION) {
+            // Never invent an online start when an explicit old-backend
+            // response prevented it, and never reroute that run as offline.
+            const startUnavailable = this.cloud && !offlineAnalysis
+              && capture?.parry_start_supported === false;
+            if (startUnavailable || !supportsParryScoring(await serverHealth())) {
+              deferred.add(run.run_id);
+              this.diagnostic('run_deferred', { stage: 'capability',
+                reason: startUnavailable ? 'start_capability_unavailable' : 'parry_capability_unavailable' });
+              continue;
+            }
+          }
           if (offlineAnalysis) {
             if (analysisSupport === undefined) {
-              try {
-                const health = await this.request('/api/health');
-                analysisSupport = health.api_version === '0.2.0'
-                  && Array.isArray(health.capabilities) && health.capabilities.includes(OFFLINE_ANALYSIS_CAPABILITY);
-              } catch (error) {
-                if (error.status !== 404) throw error;
-                analysisSupport = false;
-              }
+              const health = await serverHealth();
+              analysisSupport = health?.api_version === '0.2.0'
+                && Array.isArray(health.capabilities) && health.capabilities.includes(OFFLINE_ANALYSIS_CAPABILITY);
             }
             if (!analysisSupport) {
               // A rollout/rollback or older server must not turn a valid
@@ -750,7 +792,7 @@ export class BrowserServerSync {
       .concat(this.active);
   }
 
-  beginRun() { return this.active.beginRun(); }
+  beginRun(options) { return this.active.beginRun(options); }
 
   async submit(run) {
     // Only identities already owned by this browser may drain the shared queue.
