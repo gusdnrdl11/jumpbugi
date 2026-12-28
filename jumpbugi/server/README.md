@@ -1,5 +1,7 @@
 # FastAPI·PostgreSQL 서버
 
+**2026-12-29 패링 API 개발 후보:** 웹0.4.1/신규 게임 기록0.2.0에 필요한 버전별 점수 상한과 지원 capability는 로컬 `server/main.py` 후보에 있습니다. 기존 게임0.1.0의 10점 상한을 유지하며 신규 게임만 20점을 사용합니다. 공개 API의 실제 health에는 패링 지원이 없어 공식 main Push·웹 배포·운영 API 변경은 보류했습니다. 개발 브랜치의 서버 diff·새 임시 PostgreSQL/실제 HTTP 검증·승인 후 적용 순서는 [API 호환 보고서](../docs/PARRY_API_COMPATIBILITY_2026-12-29.md)를 따릅니다. 기존 개발 DB·운영 DB·보호·백업은 변경하지 않습니다. 아래 내용은 이전 운영 배포 이력입니다.
+
 **2026-12-04 운영 반영 완료:** API/Web `0.2.0`·게임 기록 계약 `0.1.0`·웹 태그 `20261203-offline-analysis-1`입니다. 새 분석 테이블·registry·조회 뷰와 승인된 뷰 SELECT를 적용했고 기능 커밋 `282b08d`의 공식 배포·공개 수집 45판·실제 SQL/CSV·새 데이터 포함 백업/독립 복원이 PASS입니다. 기존 행·역할/ACL·보호 정책을 보존했습니다. [최종 보고서](../docs/OFFLINE_ANALYTICS_RELEASE_2026-12-04.md)의 기술 GO·미확인과 최신 Git/manifest를 따릅니다. 아래 과거 배포 이력과 구분합니다.
 
 **2026-12-02 현재 배포:** 웹 `20261202-identity-1`·커밋 `d0902ce`의 [공식 Actions](https://github.com/gusdnrdl11/jumpbugi/actions/runs/46903478524)가 성공했고 공개 13파일과 commit manifest를 대조했습니다. 이전 오디오판도 `97fd862`에서 공개 반영을 확인했습니다. 웹 식별 변경에 서버 구현·스키마 변경은 필요하지 않았습니다. 실제 적용·검증 범위는 [식별 개선 보고서](../docs/IDENTITY_CHANGE_2026-12-02.md)를 따릅니다.
