@@ -75,4 +75,18 @@ JS 통합 검사는 실제 HTTP/SQL과 메모리 Storage 모사다. 실제 브�
 
 ## 파일 정리·Git 결과
 
-최초 구현 `667c12a`와 연출 개선 `4cda48f`를 보존한다. 미추적이던 `web/assets/앉기.png`는 원래 경로·bytes를 보존해 참고 원본으로 포함하고 [자산 설명](../web/assets/README.md)에 실제 사용 여부를 적었다. 검사 산출물·DB·자격은 Git에 포함하지 않는다. 코드·자산·테스트·문서 최종 정리 후 두 저장소의 같은 이름 개발 브랜치에만 Push하며, 실제 SHA와 원격 확인 결과는 실행 후 확정한다. 공식 main·배포·운영 API 변경은 계속 보류한다.
+최초 구현 `667c12a`와 연출 개선 `4cda48f`를 보존했다. 미추적이던 `web/assets/앉기.png`는 원래 경로·bytes를 보존해 참고 원본으로 포함하고 [자산 설명](../web/assets/README.md)에 실제 사용 여부를 적었다. 검사 산출물·DB·자격은 Git에 포함하지 않았다.
+
+파일 정리·API 호환 테스트·분석 문서 18개는 **`c3782bd047710c82922ddc4c147f71ab0bf44519` — `패링 API 호환 검증 및 개발 브랜치 보존`**으로 커밋하고 [공식 개발 브랜치](https://github.com/gusdnrdl11/jumpbugi/tree/dev/parry-refinement-api-compat-20261229)에 Push했다. GitHub branch API와 `git ls-remote`로 동일 SHA를 확인했다. 사용자의 별도 명시적 승인 후 [튜터링의 같은 개발 브랜치](https://github.com/hansung-tutoring/jumpbugi/tree/dev/parry-refinement-api-compat-20261229)에도 같은 커밋을 Push하고 두 원격 SHA 일치를 확인했다. 이 결과를 적는 후속 문서 커밋과 검증 대상 기능 SHA는 구분하며 최신 개발 브랜치 SHA는 실제 Git 결과를 따른다.
+
+| Push 후 재확인 | 결과 |
+| --- | --- |
+| 공식 `main` | `aaa79e56a85c0296e707836a39ffdcd580bcee8b` 그대로 |
+| 공개 배포 | `9699da73c124f410d2d09540c5480946f28896c0`·`20261227-seasonal-preview-1`·게임0.1.0 그대로 |
+| 공식 Actions | 기능 커밋 `c3782bd`의 `push` 이벤트 실행0건. 개발 브랜치 Push로 배포하지 않음 |
+| 공개 API health | `status=ok`, 기존 offline capability만 제공. 패링 지원 추가/운영 변경 없음 |
+| 튜터링 `main` | `71a25ce9441198ea9a663b3d5e55bd69134998f7` 그대로 |
+| 튜터링 개발 브랜치 | 최초에는 자동 승인 검토가 대상 전송의 명시적 승인 부재로 차단했다. 사용자가 `hansung-tutoring/jumpbugi`·같은 개발 브랜치/커밋·main/배포/운영 보존을 명시적으로 승인한 뒤 정상 Push. 두 개발 브랜치 모두 `c3782bd047710c82922ddc4c147f71ab0bf44519` 확인 |
+| 전송 파일 점검 | 튜터링 main 대비 변경87개 파일의 민감 파일명·개인키 블록·비밀번호 포함 DB URL 패턴 점검0건. 생성 DB/로그/자격은 Git 제외. 강제 Push 없음 |
+
+운영 API·DB·보안·과금 보호·백업 정책과 두 원격 main의 변경은 실행하지 않았다. 실제 운영 적용·공식 main Push·웹 배포는 사용자에게 이 결과를 보고한 뒤 별도 승인 대상이다.
