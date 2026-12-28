@@ -1,7 +1,7 @@
 // Browser-only port of backend.py, obstacles.py, patterns.py, season.py and
 // difficulty.py. All coordinates below are logical pixels, independent of CSS.
-import { SeasonalEvents } from './seasonal-events.js?v=20261228-parry-1';
-import { ShellParry, PARRYABLE } from './parry.js?v=20261228-parry-1';
+import { SeasonalEvents } from './seasonal-events.js?v=20261229-parry-refine-1';
+import { ShellParry, PARRYABLE } from './parry.js?v=20261229-parry-refine-1';
 export const RULES = Object.freeze({
   width: 640, height: 360, playerX: 25, groundY: 242,
   physicsHz: 60, gravity: 0.68, jumpSpeed: -15,
@@ -87,14 +87,15 @@ export function masksOverlap(a, ax, ay, b, bx, by) {
 
 export class GameEngine {
   constructor(manifest, { random = Math.random, seasonalRandom = Math.random,
-    seasonalConfig = {}, seasonalDebug = false, parryAssets = null, parryConfig = {} } = {}) {
+    seasonalConfig = {}, seasonalDebug = false, parryAssets = null, parryConfig = {},
+    visualRandom } = {}) {
     this.manifest = manifest;
     this.random = random;
     this.playerX = RULES.playerX;
     this.groundY = RULES.groundY;
     this.seasonal = new SeasonalEvents({ random: seasonalRandom, config: seasonalConfig, debug: seasonalDebug });
     this.parryAssets = parryAssets;
-    this.parry = new ShellParry(parryConfig);
+    this.parry = new ShellParry(parryConfig, visualRandom);
     this.reset();
   }
 
@@ -365,8 +366,10 @@ export class GameEngine {
     return true;
   }
   setCrouching(value) {
+    // Keyup, pointer cancel and app input cleanup must keep the death pose.
+    if (this.gameOver) return false;
     if (!value) { this.parry.release(); return true; }
-    if (this.paused || this.gameOver || this.isJumping || !this.parryAssets) return false;
+    if (this.paused || this.isJumping || !this.parryAssets) return false;
     return this.parry.press();
   }
   setPaused(value) { if (!this.gameOver) this.paused = Boolean(value); }
@@ -446,7 +449,8 @@ export class GameEngine {
       this.gameOver = true;
       this.deathObstacle = o.name;
       this.seasonal.stop(this.seasonWindow, o.name);
-      this.parry.stop();
+      // Keep the collision frame/pose/coordinates and deflections frozen.
+      // update() stops here; reset() clears player/parry state on a new run.
       return;
     }
     if (o.x + o.width < 0) this.spawnObstacle();

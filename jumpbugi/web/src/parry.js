@@ -2,7 +2,8 @@
 export const PARRY_CONFIG = Object.freeze({
   duration: 0.25, cooldown: 0.65, bonus: 20,
   maxDeflections: 12, deflectionLifetime: 1.5,
-  launchX: 440, launchY: -520, gravity: 1150, spin: 8,
+  launchXMin: 360, launchXMax: 640, launchYMin: -660, launchYMax: -420,
+  leftProbability: 0.25, spinMin: 5, spinMax: 12, gravity: 1150,
   swipeDistance: 25, swipeAxisRatio: 1.35, tapDistance: 18, tapMilliseconds: 300,
 });
 export const PARRYABLE = Object.freeze({
@@ -14,8 +15,20 @@ export const PARRYABLE = Object.freeze({
   sj_burrow: false, sj_escape: false,
 });
 
+// Visual-only stream: never consume the gameplay/seasonal Math.random stream.
+// Time seeds this small PRNG; it is only used for cosmetic trajectories.
+function visualRandom() {
+  let seed = (Date.now() ^ Math.trunc((globalThis.performance?.now() ?? 0) * 1000)) || 1;
+  return () => {
+    seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+    return (seed >>> 0) / 0x100000000;
+  };
+}
+
 export class ShellParry {
-  constructor(config = {}) { this.config = { ...PARRY_CONFIG, ...config }; this.reset(); }
+  constructor(config = {}, random = visualRandom()) {
+    this.config = { ...PARRY_CONFIG, ...config }; this.random = random; this.reset();
+  }
   reset() {
     this.clock = 0; this.held = false; this.startedAt = null;
     this.readyAt = 0; this.consumed = false; this.successes = 0;
@@ -58,15 +71,24 @@ export class ShellParry {
       item.age += dt;
     }
     this.deflections = this.deflections.filter(item => item.age < this.config.deflectionLifetime
-      && item.x < 760 && item.y < 440 && item.y + item.height > -160);
+      && item.x < 760 && item.x + item.width > -120
+      && item.y < 440 && item.y + item.height > -160);
   }
   deflect(part, asset, worldSpeed) {
     this.consumed = true;
     this.successes++;
+    // Sample once at contact, then let advance() integrate the stored motion.
+    const range = (min, max) => min + (max - min) * this.random();
+    const direction = this.random() < this.config.leftProbability ? -1 : 1;
+    const velocityX = range(this.config.launchXMin, this.config.launchXMax)
+      + Math.max(0, worldSpeed - this.config.launchXMax);
+    const velocityY = range(this.config.launchYMin, this.config.launchYMax);
+    const spinDirection = this.random() < 0.5 ? -1 : 1;
+    const rotationSpeed = spinDirection * range(this.config.spinMin, this.config.spinMax);
     this.deflections.push({ name: part.name, frame: part.frame, x: part.x, y: part.y,
       width: asset.width, height: asset.height, rotation: 0, age: 0, isParried: true,
-      velocityX: Math.max(this.config.launchX, worldSpeed), velocityY: this.config.launchY,
-      gravity: this.config.gravity, rotationSpeed: this.config.spin });
+      velocityX: direction * velocityX, velocityY,
+      gravity: this.config.gravity, rotationSpeed });
     if (this.deflections.length > this.config.maxDeflections) this.deflections.shift();
   }
   stop() { this.release(); this.deflections = []; }

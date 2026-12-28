@@ -95,6 +95,12 @@ try {
   await send('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
     window.__PARRY_QA__ = { audioStarts: [] };
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function(image,...args) {
+      if (this.canvas.id === 'game-canvas' && /\\/assets\\/(player|parry)\\//.test(image?.src || ''))
+        window.__PARRY_QA__.drawnPlayer = image.src;
+      return draw.call(this,image,...args);
+    };
     const Context = window.AudioContext || window.webkitAudioContext;
     if (!Context) return;
     const create = Context.prototype.createBufferSource;
@@ -146,10 +152,11 @@ try {
   assert.equal(success.score,20);
   assert.equal(success.flying.length,1);
   const firstFly = success.flying[0];
-  assert.ok(firstFly.velocityX>0 && firstFly.velocityY<0);
+  assert.ok(firstFly.velocityX!==0 && firstFly.velocityY<0);
   await delay(100);
   const secondFly = await evaluate('__JUMPBUGI__.engine.deflections[0]');
-  assert.ok(secondFly && secondFly.x>firstFly.x && secondFly.y<firstFly.y && secondFly.rotation>firstFly.rotation);
+  assert.ok(secondFly && (secondFly.x-firstFly.x)*firstFly.velocityX>0
+    && secondFly.y<firstFly.y && (secondFly.rotation-firstFly.rotation)*firstFly.rotationSpeed>0);
   await screenshot('desktop-success-deflection');
   await delay(250);
   const audioAfter = await evaluate('__PARRY_QA__.audioStarts.length');
@@ -170,6 +177,34 @@ try {
   await delay(300);
   await evaluate(`(() => {const e=__JUMPBUGI__.engine;e.spawnObstacle('sj.png');e.obstacle.x=e.playerX+35;})()`);
   await until('__JUMPBUGI__.phase === "gameover"','late crouch collision is lethal');
+  assert.equal((await state()).state,'CROUCH','expired held parry keeps its shell on gameover');
+  assert.equal((await state()).frame,4);
+  const rememberDeath = async () => evaluate(`(() => {
+    const e=__JUMPBUGI__.engine;
+    const pose=JSON.stringify({state:e.playerState,frame:e.playerFrame,parry:e.parryFrame,
+      x:e.playerX,y:e.playerY,shell:e.parryAssets?e.shellPosition:null,clock:e.parry.clock});
+    const shell=['PARRY','CROUCH'].includes(e.playerState);
+    const image=shell?(e.parryFrame===null?e.parryAssets.base:e.parryAssets.frames[e.parryFrame])
+      :e.manifest.player.frames[e.playerFrame];
+    window.__PARRY_DEATH__={pose,pixels:document.getElementById('game-canvas').toDataURL(),file:image.file};
+    return {state:e.playerState,frame:e.parryFrame,file:image.file,drawn:__PARRY_QA__.drawnPlayer};
+  })()`);
+  const deathUnchanged = async () => evaluate(`(() => {
+    const e=__JUMPBUGI__.engine,d=__PARRY_DEATH__;
+    return d.pose===JSON.stringify({state:e.playerState,frame:e.playerFrame,parry:e.parryFrame,
+      x:e.playerX,y:e.playerY,shell:e.parryAssets?e.shellPosition:null,clock:e.parry.clock})
+      &&d.pixels===document.getElementById('game-canvas').toDataURL()
+      &&__PARRY_QA__.drawnPlayer.endsWith('/'+d.file);
+  })()`);
+  const lateDeath=await rememberDeath();
+  assert.ok(lateDeath.drawn.endsWith('/'+lateDeath.file),'renderer uses the held shell image');
+  await screenshot('desktop-expired-parry-gameover');
+  await up(); await down(); await up();
+  await key('keyDown','Space',' ',32); await key('keyUp','Space',' ',32);
+  await evaluate('window.dispatchEvent(new Event("blur"))');
+  await delay(300);
+  assert.equal(await deathUnchanged(),true,'time, release, input and blur leave the actual Canvas unchanged');
+  report.checks.push({name:'expired-parry-gameover-shell-canvas-frozen',passed:true,pose:lateDeath});
   assert.equal(await evaluate("JSON.parse(localStorage.getItem('jumpbugi.web.v1.results')||'[]').length"),originalResults,'practice never saves results');
   await up();
   await evaluate('document.getElementById("restart-button").click()');
@@ -178,6 +213,42 @@ try {
   assert.equal((await state()).count,0);
   assert.equal((await state()).effects,0);
   report.checks.push({ name:'pause-expired-failure-practice-records-restart',passed:true });
+
+  for (const scenario of ['running','jumping','cooldown-crouch','invalid-parry']) {
+    await resetSafe();
+    const contact=await evaluate(`(() => {const e=__JUMPBUGI__.engine;
+      if('${scenario}'==='running')e.animationTick=13;
+      if('${scenario}'==='jumping'){e.jump();e.update(.01);}
+      if('${scenario}'==='cooldown-crouch'){e.setCrouching(true);e.setCrouching(false);e.setCrouching(true);}
+      if('${scenario}'==='invalid-parry'){e.setCrouching(true);e.update(.11);}
+      e.spawnObstacle('${scenario}'==='invalid-parry'?'sj_escape':'sj.png');
+      e.obstacle.x=e.playerX+20;e.update(1/120);
+      return {over:e.gameOver,state:e.playerState};})()`);
+    assert.equal(contact.over,true,scenario+' makes actual mask contact');
+    assert.equal(contact.state,({running:'RUNNING',jumping:'JUMPING','cooldown-crouch':'CROUCH','invalid-parry':'PARRY'})[scenario]);
+    await until('__JUMPBUGI__.phase === "gameover"',scenario+' result overlay');
+    const death=await rememberDeath();
+    assert.ok(death.drawn.endsWith('/'+death.file),scenario+' draws the collision image');
+    await down();await up();await delay(150);
+    assert.equal(await deathUnchanged(),true,scenario+' actual rendered pose stays frozen');
+    await screenshot('desktop-gameover-'+scenario);
+    report.checks.push({name:'gameover-'+scenario+'-canvas-and-input',passed:true,pose:death});
+    await evaluate('document.getElementById("restart-button").click()');
+    await until('__JUMPBUGI__.phase === "playing"',scenario+' restart');
+    assert.equal((await state()).state,'RUNNING');
+  }
+
+  const variation=await evaluate(`(() => {const e=__JUMPBUGI__.engine,shots=[];
+    for(let n=0;n<24;n++){e.reset();e.obstacle.x=1e6;e.setCrouching(true);
+      e.spawnObstacle('sj.png');e.obstacle.x=e.playerX+35;e.update(1/120);
+      const d=e.deflections[0];if(!d)throw Error('Missing deflection');
+      shots.push({vx:d.velocityX,vy:d.velocityY,spin:d.rotationSpeed});}
+    e.reset();e.obstacle.x=1e6;return shots;})()`);
+  assert.ok(new Set(variation.map(s=>s.vx)).size>1);
+  assert.ok(new Set(variation.map(s=>s.vy)).size>1);
+  assert.ok(new Set(variation.map(s=>s.spin)).size>1);
+  assert.ok(variation.every(s=>s.vy<0));
+  report.checks.push({name:'browser-default-random-launch-variation',passed:true,samples:variation});
 
   await resetSafe(); await down();
   await evaluate(`(() => {const e=__JUMPBUGI__.engine;e.random=()=>0;e.spawnObstacle('chicken_white_flying');e.obstacle.x=e.playerX+35;e.update(1/120);e.obstacle.x=1e6;})()`);
@@ -226,6 +297,22 @@ try {
   assert.equal((await state()).jumping,false,'lifting a swipe cannot jump');
   assert.equal(await evaluate('scrollY'),pos.scrollY,'swipe does not scroll the game surface');
   report.checks.push({name:'mobile-tap-versus-css-pixel-swipe-and-hold',passed:true,canvas:pos});
+
+  await resetSafe();pos=await touchLocation();
+  await touch('touchStart',pos.x,pos.y);await touch('touchMove',pos.x,pos.y+35);
+  await delay(300);
+  await evaluate(`(() => {const e=__JUMPBUGI__.engine;e.spawnObstacle('sj.png');e.obstacle.x=e.playerX+35;})()`);
+  await until('__JUMPBUGI__.phase === "gameover"','mobile early swipe fails');
+  assert.equal((await state()).state,'CROUCH');
+  const mobileDeath=await rememberDeath();
+  await touch('touchEnd');await touch('touchStart',pos.x,pos.y);await touch('touchEnd');
+  await evaluate('window.dispatchEvent(new Event("blur"))');await delay(200);
+  assert.equal(await deathUnchanged(),true,'mobile lift, tap and blur cannot change gameover Canvas');
+  await screenshot('mobile-expired-parry-gameover');
+  report.checks.push({name:'mobile-failed-swipe-gameover-canvas-frozen',passed:true,pose:mobileDeath});
+  await evaluate('document.getElementById("restart-button").click()');
+  await until('__JUMPBUGI__.phase === "playing"','mobile restart');
+  assert.equal((await state()).state,'RUNNING');
 
   await resetSafe(); pos=await touchLocation();
   await touch('touchStart',pos.x,pos.y); await touch('touchMove',pos.x,pos.y+35);

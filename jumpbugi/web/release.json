@@ -1,8 +1,8 @@
 {
   "repository": "gusdnrdl11/jumpbugi",
   "channel": "web",
-  "release": "20261228-parry-1",
-  "version": "0.4.0",
+  "release": "20261229-parry-refine-1",
+  "version": "0.4.1",
   "game_version": "0.2.0",
   "api_version": "0.2.0",
   "required_capabilities": [

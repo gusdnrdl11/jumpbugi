@@ -75,7 +75,7 @@ test('held input and rapid release/repress cannot extend or repeat a parry windo
 });
 
 test('a successful deflection consumes one input and travels right/up with gravity and rotation', () => {
-  const shell = new ShellParry();
+  const shell = new ShellParry({}, () => 0.75);
   shell.press();
   shell.deflect(part, asset, 700);
   assert.equal(shell.canParry(), false);
@@ -92,7 +92,7 @@ test('a successful deflection consumes one input and travels right/up with gravi
 
 test('deflection physics agrees at 30/60/120 Hz and old effects expire', () => {
   const snapshots = [30, 60, 120].map(hz => {
-    const shell = new ShellParry();
+    const shell = new ShellParry({}, () => 0.75);
     shell.press(); shell.deflect(part, asset, 440);
     for (let n = 0; n < hz / 2; n++) shell.advance(1 / hz);
     return shell.deflections[0];
@@ -365,4 +365,150 @@ test('terrain contact stays nonparryable and keeps its original slow effect whil
   assert.equal(value.seasonal.speedFactor, 0.85);
   assert.equal(value.parryCount, 0);
   assert.equal(value.score, 0);
+});
+
+test('visual launch samples vary direction, angle, apex and spin only at contact', () => {
+  const samples = [0, 0, 0, 0, 0, 0.99, 0.99, 0.99, 0.99, 0.99];
+  let calls = 0;
+  const shell = new ShellParry({}, () => samples[calls++]);
+  shell.deflect(part, asset, 440);
+  shell.deflect(part, asset, 440);
+  const [left, right] = shell.deflections.map(item => ({ ...item }));
+  assert.ok(left.velocityX < 0 && right.velocityX > 0);
+  assert.ok(left.rotationSpeed < 0 && right.rotationSpeed > 0);
+  assert.notEqual(Math.abs(left.rotationSpeed), Math.abs(right.rotationSpeed));
+  const angle = item => Math.atan2(-item.velocityY, Math.abs(item.velocityX));
+  assert.notEqual(angle(left), angle(right));
+  const apex = item => item.velocityY ** 2 / (2 * item.gravity);
+  assert.notEqual(apex(left), apex(right));
+  for (const item of [left, right]) {
+    assert.ok(Math.abs(item.velocityX) >= PARRY_CONFIG.launchXMin);
+    assert.ok(Math.abs(item.velocityX) <= PARRY_CONFIG.launchXMax);
+    assert.ok(item.velocityY >= PARRY_CONFIG.launchYMin && item.velocityY <= PARRY_CONFIG.launchYMax);
+    assert.ok(apex(item) > 76 && apex(item) < 190);
+    assert.equal(item.name, part.name);
+    assert.equal(item.frame, part.frame);
+  }
+  shell.advance(0.1);
+  assert.equal(calls, 10, 'updates do not roll new random values');
+  assert.ok(shell.deflections.every(item => item.y < part.y), 'both launches initially rise');
+});
+
+test('visual ranges remain configurable and retain variation at high world speed', () => {
+  const config = { launchXMin: 400, launchXMax: 500, launchYMin: -600, launchYMax: -500,
+    leftProbability: 1, spinMin: 7, spinMax: 9 };
+  const shell = new ShellParry(config, () => 0.5);
+  shell.deflect(part, asset, 700);
+  const effect = shell.deflections[0];
+  assert.equal(effect.velocityX, -650);
+  assert.equal(effect.velocityY, -550);
+  assert.equal(Math.abs(effect.rotationSpeed), 8);
+  assert.equal(effect.gravity, PARRY_CONFIG.gravity);
+});
+
+test('default visual RNG never consumes the shared gameplay Math.random stream', () => {
+  const original = Math.random;
+  let calls = 0;
+  Math.random = () => { calls++; return 0.9; };
+  try {
+    const shell = new ShellParry();
+    for (let n = 0; n < 10; n++) shell.deflect(part, asset, 440);
+    shell.advance(0.1);
+    assert.equal(calls, 0);
+  } finally { Math.random = original; }
+});
+
+test('different visual draws leave obstacle patterns, score and seasonal RNG unchanged', () => {
+  const make = visualRandom => {
+    let draws = 0, seasonalDraws = 0;
+    const value = game({ random: () => { draws++; return 0.9; },
+      seasonalRandom: () => { seasonalDraws++; return 0.9; }, visualRandom });
+    return { value, count: () => [draws, seasonalDraws] };
+  };
+  const left = make(() => 0), right = make(() => 0.99);
+  for (const { value } of [left, right]) {
+    value.setCrouching(true); placeContact(value); value.update(1 / 120);
+  }
+  assert.ok(left.value.deflections[0].velocityX < 0 && right.value.deflections[0].velocityX > 0);
+  for (let n = 0; n < 60; n++) {
+    for (const { value } of [left, right]) value.spawnObstacle();
+    assert.deepEqual(left.value.obstacle, right.value.obstacle);
+    assert.deepEqual(left.value.patternQueue, right.value.patternQueue);
+  }
+  assert.equal(left.value.score, right.value.score);
+  assert.equal(left.value.parryCount, right.value.parryCount);
+  assert.deepEqual(left.count(), right.count());
+});
+
+test('deflections clean up beyond every screen edge and remain bounded in a long simulation', () => {
+  for (const outside of [{ x: 761 }, { x: -asset.width - 121 }, { y: 441 }, { y: -asset.height - 161 }]) {
+    const shell = new ShellParry({}, () => 0.5);
+    shell.deflect(part, asset, 440);
+    Object.assign(shell.deflections[0], outside);
+    shell.advance(0);
+    assert.equal(shell.deflections.length, 0, JSON.stringify(outside));
+  }
+  const shell = new ShellParry({}, () => 0.5);
+  for (let n = 0; n < 36000; n++) {
+    shell.deflect(part, asset, 440);
+    shell.advance(1 / 60);
+    assert.ok(shell.deflections.length <= PARRY_CONFIG.maxDeflections);
+  }
+  shell.advance(2);
+  assert.equal(shell.deflections.length, 0);
+});
+
+const pose = value => ({ state: value.playerState, frame: value.playerFrame,
+  parryFrame: value.parryFrame, body: value.playerBody,
+  x: value.playerX, y: value.playerY, animationTick: value.animationTick,
+  clock: value.parry.clock, effects: value.deflections.map(item => ({ ...item })) });
+
+for (const [name, prepare, obstacle, expectedState, expectedFrame] of [
+  ['running', value => { value.animationTick = 13; }, 'sj.png', 'RUNNING', null],
+  ['jumping', value => { value.jump(); advance(value, 0.01); }, 'sj.png', 'JUMPING', null],
+  ['expired held parry', value => { value.setCrouching(true); advance(value, 0.3); }, 'sj.png', 'CROUCH', 4],
+  ['ordinary cooldown crouch', value => { value.setCrouching(true); value.setCrouching(false);
+    value.setCrouching(true); }, 'sj.png', 'CROUCH', null],
+  ['invalid rotating contact', value => { value.setCrouching(true); advance(value, 0.11); }, 'sj_escape', 'PARRY', 2],
+]) {
+  test(`gameover freezes ${name} through time, key release, cancellation and restart`, () => {
+    const value = game();
+    prepare(value);
+    placeContact(value, obstacle);
+    if (expectedState === 'JUMPING') value.obstacle.x -= 20;
+    value.update(1 / 120);
+    assert.equal(value.gameOver, true);
+    assert.equal(value.playerState, expectedState);
+    assert.equal(value.parryFrame, expectedFrame);
+    const frozen = pose(value);
+    assert.equal(value.setCrouching(false), false);
+    assert.equal(value.setCrouching(true), false);
+    assert.equal(value.jump(), false);
+    value.setPaused(true); value.update(10); value.setPaused(false);
+    assert.deepEqual(pose(value), frozen);
+    value.reset();
+    assert.equal(value.gameOver, false);
+    assert.equal(value.playerState, 'RUNNING');
+    assert.equal(value.playerY, value.groundY);
+    assert.equal(value.playerFrame, 0);
+    assert.equal(value.parryFrame, null);
+    assert.deepEqual(value.deflections, []);
+    assert.equal(value.setCrouching(true), true);
+    assert.equal(value.playerState, 'PARRY');
+  });
+}
+
+test('a fatal group collision preserves the consumed parry frame and frozen obstacle rotation', () => {
+  const value = game({ visualRandom: () => 0 });
+  value.elapsed = 8 * RULES.slotSeconds;
+  value.setCrouching(true); value.spawnObstacle('sj_pair');
+  value.obstacle.x = value.playerX + 10; value.update(1 / 120);
+  assert.equal(value.gameOver, true);
+  assert.equal(value.parryCount, 1);
+  assert.equal(value.score, PARRY_CONFIG.bonus);
+  assert.equal(value.playerState, 'PARRY');
+  assert.equal(value.deflections.length, 1);
+  const frozen = pose(value);
+  value.setCrouching(false); value.update(5);
+  assert.deepEqual(pose(value), frozen);
 });
