@@ -1,16 +1,16 @@
 # 계절 효과음·인트로 안내 — 로컬 완료 및 운영 승인 지점
 
-기준: 2026-12-29 KST. 전체 단계 **65%**: 상태/Git 확인·음원/인트로·로컬 API/DB 검증 완료, 운영 백엔드 적용과 공식 웹 배포는 미실행이다. 웹 후보는 **0.5.0 / 20261229-audio-intro-1**, 게임 기록 계약과 API는 **0.2.0**이다. [사용자 요청·첨부 원문](prompts/2026-12-29-audio-intro-deployment.md)의 목표와 실제 완료를 구분한다.
+기준: 2026-12-29 KST. 전체 단계 **85%**: 음원/인트로·로컬 검증과 **운영 API 적용/보존 검증 완료**, 공식 main/웹 배포는 결과 보고 후 별도 승인 대기다. 웹 후보는 **0.5.0 / 20261229-audio-intro-1**, 게임 기록 계약과 API는 **0.2.0**이다. [사용자 요청·첨부 원문·운영 후속 승인](prompts/2026-12-29-audio-intro-deployment.md)의 목표와 실제 완료를 구분한다.
 
 ## 승인 범위와 기준점
 
 착수 HEAD는 `b1c4e47e7911a80b453774963d7753409dc1efe1`, 작업 트리는 깨끗했다. 기존 개발 브랜치 `dev/parry-refinement-api-compat-20261229`에서 작업한다. 공식·튜터링 개발 브랜치는 착수 시 모두 같은 HEAD였다. 공식 main은 `aaa79e56a85c0296e707836a39ffdcd580bcee8b`, 튜터링 main은 `71a25ce9441198ea9a663b3d5e55bd69134998f7`이었다. 강제 Push는 사용하지 않는다.
 
-사용자가 첨부 문서를 보고 작업하도록 요청했다. 문서 9절의 **로컬 결과/운영 변경안 보고 후 필요한 별도 승인**과 기존 AGENTS의 **운영 API 변경 승인 후 결과 보고 → 공식 main/웹 배포 별도 승인**을 유지한다. 이번 단계의 운영 접속은 읽기 전용이다. 새 음원의 편집·공개 재배포 권한은 사용자에게 확인받았다. SSH 인증 실패 후 사용자가 지정한 기존 키를 SSH 인증에만 사용했으며 키 내용·암호는 열거나 복사하지 않았다. 튜터링 추가 전송은 이번 변경에서 수행하지 않는다.
+사용자가 첨부 문서를 보고 작업하도록 요청했다. 문서 9절의 **로컬 결과/운영 변경안 보고 후 필요한 별도 승인**과 기존 AGENTS의 **운영 API 변경 승인 후 결과 보고 → 공식 main/웹 배포 별도 승인**을 유지한다. 최초65% 단계는 읽기 전용이었다. 그 결과를 보고하고 최신 백업·격리 복원·운영 한 파일 적용/앱 재시작을 질문한 뒤, 사용자가 `응 작업 시작해줘`로 승인했다. 이 후속 승인은 API 단계이며 공식 main/웹 배포 승인이 아니다. 새 음원의 편집·공개 재배포 권한은 사용자에게 확인받았다. 지정된 기존 키는 SSH 인증에만 사용하고 키 내용·암호는 열거나 복사하지 않았다. 튜터링 추가 전송은 하지 않는다.
 
 ## 실제 변경과 자산
 
-주요 코드는 `web/src/audio.js`, `app.js`, `seasonal-events.js`, `index.html`, `style.css`다. `engine.js`는 import 캐시 태그만 바뀌며 물리/점수 규칙은 그대로다. `server/main.py`·`schema.sql`·Pygame 원본·기존 점수 파일은 이번에 수정하지 않았다.
+주요 코드는 `web/src/audio.js`, `app.js`, `seasonal-events.js`, `index.html`, `style.css`다. `engine.js`는 import 캐시 태그만 바뀌며 물리/점수 규칙은 그대로다. 로컬 `server/main.py`는 기존 검증 후보를 그대로 사용하고 운영의 그 한 파일만 갱신했다. `schema.sql`·Pygame 원본·기존 점수 파일은 수정하지 않았다. 운영 반영/격리 검증 도구와 그 안전 검사도 Git에 포함한다.
 
 | 실제 신호 | 새 MP3 | 크기(bytes) | 기본 볼륨/방식 |
 | --- | --- | ---: | --- |
@@ -23,7 +23,7 @@
 
 6개 합계는 **248,732 bytes**다. 원본과 bytes/SHA256 일치를 확인했다. 초기에 채팅에서 합산한 249,732는 계산 착오이며 이 재계산 값을 따른다. 네 반복음은 `web/assets/audio/ambience/`, 단발음은 `sfx/`에 두었다. WAV/생성 모델 상태 파일/새 중복 음원은 배포에 추가하지 않았다. 교체된 기존 96,044-byte `parry.wav`는 내용 그대로 `tools/fixtures/audio/parry-legacy.wav`로 보존해 웹 업로드 대상에서 제외했다. 기존 제공 점프 MP3와 편집 WAV는 유지한다.
 
-Git 포함 후보 기준 웹 업로드 대상은 **158파일·26,399,888 bytes**이며 압축 전 크기다. Git의 한글 경로 quoting을 해제한 NUL 구분 목록으로 재확인해 보존 원본 PNG3개도 포함한 수치다. 새 음원 증분248,732에서 구 WAV96,044를 제외한 오디오 순증은152,688 bytes다. Git 제외 QA/캐시/다운로드 파일은 이 수치/배포에 포함하지 않는다.
+Git 포함 최신 후보 기준 웹 업로드 대상은 **158파일·26,400,441 bytes**이며 압축 전 크기다(65% 기능 후보는26,399,888 bytes, 이후 web/README 운영 결과553 bytes 추가). Git의 한글 경로 quoting을 해제한 NUL 구분 목록으로 재확인해 보존 원본 PNG3개도 포함했다. 새 음원 증분248,732에서 구 WAV96,044를 제외한 오디오 순증은152,688 bytes다. Git 제외 QA/캐시/다운로드 파일은 이 수치/배포에 포함하지 않는다. 실제 CI는 별도 deployment.json을 생성한다.
 
 `AUDIO_SETTINGS`에서 페이드인 0.45초·페이드아웃 0.6초·루프 연결 0.06초와 볼륨을 설정한다. 네 MP3를 각 1회 다운로드/네이티브 디코딩하고 tail/head를 메모리에서 짧게 교차해 6.94초 `AudioBuffer`를 만든다. 파일 자체를 재인코딩하지 않는다. `BufferSource.loop`를 사용해 반복 경계의 재다운로드/미디어 재시작을 없앴다. 실제 이벤트 길이나 무작위 추첨은 음원 길이에 맞춰 바꾸지 않는다. 파형상 환경음의 믹싱 RMS는 약 0.0043~0.0078, 패링은 약 0.106으로 행동음의 여유를 확보했다. 청취로 확정한 밸런스는 아니다.
 
@@ -61,9 +61,9 @@ Git 포함 후보 기준 웹 업로드 대상은 **158파일·26,399,888 bytes**
 
 Pygame/CSV 검사는 Windows sandbox의 임시폴더 접근 오류로 최초 검사에 실패해 해당 검사 프로세스만 종료한 뒤 권한이 있는 검사 프로세스에서 재실행했다. 최종 Pygame146개(341.369초)와 CSV14개(2.217초)가 모두 PASS이며 원본 코드/실제 점수/운영 데이터는 수정하지 않았다. 근거는 `output/audio-intro/desktop-tests-final.txt`·`csv-tests-final.txt`다.
 
-자동 검사는 실제 입력·오디오 그래프/파형과 합성 visibility 이벤트를 관찰한다. **사람의 청취·실물 모바일·Safari·물리 NIC 차단·장시간 조작감·운영 SQL 쓰기/공식 배포 검증은 미확인**이다. 테스트 PostgreSQL18과 운영16의 차이는 승인 후 새 복원 DB/격리 API로 확인해야 한다.
+자동 검사는 실제 입력·오디오 그래프/파형과 합성 visibility 이벤트를 관찰한다. **사람의 청취·실물 모바일·Safari·물리 NIC 차단·장시간 조작감·운영 QA 기록 저장/공식 웹 배포 검증은 미확인**이다. PostgreSQL18과16의 차이는 아래 승인 후 실제16.16 복원본에서 추가 검증했다.
 
-## 운영 읽기 전용 확인과 필요한 변경
+## 적용 전 운영 읽기 전용 확인과 변경 근거
 
 2026-12-29 10:09 KST 운영 상태를 조회하고 10:25 KST 7개 객체의 읽기 전용 보존 기준을 추가 확인했다. API health는 정상·DB ok·API0.2.0이지만 `offline_analysis_v1`만 광고한다. `parry_scoring_v1`/지원 게임 목록이 없으며 공개 Pages manifest는 기존 `9699da73c124f410d2d09540c5480946f28896c0 / 20261227-seasonal-preview-1 / 게임0.1.0`이다. 따라서 새 웹을 먼저 배포할 수 없다.
 
@@ -79,7 +79,37 @@ Nginx·FastAPI·PostgreSQL16·SSH·vnStat은 active이고 guard/monitor/백업/�
 
 최근 관리 백업은 `jumpbugi-20261228T190001Z-449068b1bee24b8992a0a985ff1453f2.dump`, 관리본7쌍이다. SHA256/manifest의 무결성 표식은 일치한다. **이번 읽기 전용 단계에서 새 백업 생성·실제 복원 검사는 하지 않았다.** 최신 외부 사본과 OCI 콘솔 Budget/Quota·실제 청구/무료 적용은 도구상 확인하지 못했다. 운영자는 기존 OCI 콘솔의 비용/사용량·Budget·Quota 및 최신 비공개 외부 백업 사본을 확인해야 한다. 트래픽 guard가 OCI 전체 비용의 절대 상한을 보장하지 않는다.
 
-## 승인 후 실행할 구체적인 순서
+## 승인 후 운영 API 적용 결과 — 2026-12-29 10:40 KST
+
+**10:40:33 KST 운영 한 파일 적용/앱 재시작 성공, 10:42:57 KST 읽기 전용 재점검 PASS**다. 실제 PostgreSQL은 **16.16 / server_version_num160016**이다. 적용 전 source/schema/보호 기준은 그대로였고 최신 백업/격리 검사 이후 적용했다. 운영 랭킹/분석에 QA 결과를 쓰지 않았다.
+
+| 실행 단계 | 실제 결과 |
+| --- | --- |
+| 최신 비공개 백업 | `verified-20261229T013047Z-1a54533e96f34a329a77e22b2dd8085c`에 config28,339 bytes·custom dump59,106 bytes, root0700/파일0600. SHA256/동일 snapshot 6개 테이블 행 수 일치 |
+| 첫 독립 복원 | `jumpbugi_restore_check_681cf727f11846198e709fa6cf5a05d9`에 복원/검증 후 OID 확인·삭제. 운영 데이터/서비스 PID 그대로 |
+| PG16 호환 clone | 별도 `jumpbugi_parry_clone_<UUID>`에 기존 소유권/ACL을 포함해 복원. 운영과 같은 앱 venv에서 서버 **52/52 PASS**, 생략0. 구/신 버전·권한/소유권·경로 고정·중복·오프라인 제외·범위/시간 거부 포함 |
+| 실제 JS→SSH→격리 API | **6/6 PASS**, 최신 전송 모듈·실제 HTTP·PG16 사용. ACK 유실·구/신 오프라인·지원 상실/복구·원본 보존 |
+| 실제 브라우저→격리 API | **PC 자연 충돌/모바일 터치·스와이프 패링 2/2 PASS**, 실제 요청/새 닉네임 UUID·과거 소유권 확인. 웹 에셋은 PC 파일, API만 SSH loopback으로 clone에 전달. 적용 직전 해당2행의 UUID/이름/점수/버전/기기를 직접 SQL 대조 |
+| 도구 안전 경계 | **8/8 PASS**. 후보 source/schema hash와 파일 목록 제한·clone 이름/OID·PID 재사용 거부·stdin 코드 검증 |
+| 운영 적용 | 실제 기존 WorkingDirectory의 `server/main.py`만 원자 교체. 후보 소스는 Git `1f8b1f814359429f7f55ebbec4a26d3864c8ae9b`의 파일과 동일 LF SHA256 `a6da980c…`. 실행 도구는 `88f756e17fa4a98ce3c4d17fe6c453f942d92729` |
+| 재시작 | `jumpbugi.service` PID721658→821206만 변경. Nginx·PostgreSQL·SSH PID 유지, 서비스 User/Group/WorkingDirectory 유지 |
+| 데이터/권한 | 7개 객체의 기존 행 지문 **모두 동일**, 역할/멤버십·DB/schema/객체 ACL 동일. players56·runs321·자격54·시작323·미검증21·registry168·view342 그대로 |
+| 보호 정책 | 기존26경로 내용·소유자/권한 동일. Nginx/방화벽/env·guard/monitor·백업/갱신 timer·유료 자원 변경0 |
+| 공개 HTTPS | TLS 검증을 유지한 health200·DB ok·API0.2.0·지원게임0.1.0/0.2.0·offline/parry capability 확인. 허용 Origin 랭킹 GET 정상, 타 Origin 거부 확인 |
+| 조회 역할 | 기존 `jumpbugi_analytics_ro` SELECT/금지9개 EXPLAIN 재검사 PASS. 운영 DML 실행0 |
+| 정리 | clone API의 PID/start/cwd와 DB OID를 확인해 종료/삭제. SSH forward·전용 Edge 종료. 승인된 백업·소스 대응·검증 로그는 유지 |
+
+운영 `schema.sql`과 권한을 바꾸는 새 마이그레이션/GRANT는 적용하지 않았다. 앱의 **기존 기동 시 idempotent schema 초기화**는 원래 코드대로 실행되므로 '운영에서 DDL 문장이 전혀 실행되지 않았다'는 뜻은 아니다. 객체의 기존 행·스키마 소스·ACL 보존을 실제 대조했다. 앱 의존성·서비스 설정도 변경하지 않았다.
+
+직전 운영 source는 위 백업의 `parry-source-preimage/main.py`, Git/WorkingDirectory/hash 대응은 `release.json`, 비공개 행/ACL 대조는 `parry-preservation.json`, 실행 결과는 `parry-apply-<UUID>.json`에 보관한다. root 전용 자료의 내용은 공개/Git로 복사하지 않았다. 로컬 근거는 Git 제외 `output/audio-intro/production-20261229/{before,backup,stage,javascript-http,apply,cleanup,after,reader-after}.json`과 `browser/report.json`이다.
+
+최초 clone 브라우저 검사에서 화면/타이틀 미디어 취소 후 늦은 CDP fulfillment가 `Invalid InterceptionId`를 내는 도구 오류가 있었다. 정상 취소를 별도 집계(최종1회)하고 실제 API/스크립트 오류는 계속 실패로 취급하도록 수정했다. 재검사2개는 오류/외부 요청0이며, 재실행용 새 닉네임도 매번 구분한다. 제품 코드/보호를 완화하지 않았다.
+
+기존 공개 웹의 실제 사용자 결과를 새로 생성하는 운영 QA는 하지 않았다. **기존0.1.0 저장 계약의 실제PG16 clone 통과 + 운영 지원 정보/랭킹 읽기 정상**을 근거로 하며, 이를 운영 실플레이·SQL 쓰기 검증으로 확대하지 않는다. 최신 서버 밖 백업 사본과 OCI 콘솔 Budget/Quota·청구/무료 적용은 여전히 미확인이다. 사람 청취·실물 기기 확인도 별개다.
+
+## 당시 승인안과 남은 웹 승인 순서
+
+아래1~4의 운영 API 단계는 위와 같이 완료했다. **다음은5번 공식 main/웹 배포 별도 승인**이다. 현재 공식 main이 개발 HEAD의 ancestor임을 확인했으며 승인 시 최신 ref를 다시 확인하고 강제 Push 없이 반영한다.
 
 1. **운영 API 적용 승인**을 받은 뒤 기존 관리 백업 방식으로 최신 custom dump/검증 근거를 갱신한다. 별도 UUID 복원 DB에서 무결성·행/뷰·기존 ACL·구/신 계약을 확인하고 그 테스트 대상만 정리한다. 운영 DB를 restore/drop/reset하지 않는다. 원시 QA 기록을 운영 랭킹/분석에 쓰지 않고 새 복원 DB+loopback 격리 API에서 검사한다.
 2. 서비스 WorkingDirectory·운영 소스 hash·보호파일/서비스 PID·현재 데이터 보존 기준을 다시 확인한다. 직전 운영 코드와 비밀이 아닌 후보 소스/정확한 Git SHA의 대응을 root 전용 백업/릴리스 기록에 남긴다. 실제 기준점이 달라지면 적용 전에 차이를 보고한다.
@@ -98,15 +128,17 @@ Nginx·FastAPI·PostgreSQL16·SSH·vnStat은 active이고 guard/monitor/백업/�
 
 기능/검증/문서42개는 **`a5a120dc245e78423376bf0c469cd04db09ca815` — 계절 이벤트 효과음 및 인트로 조작 안내 개선**으로 커밋하고 [공식 개발 브랜치](https://github.com/gusdnrdl11/jumpbugi/tree/dev/parry-refinement-api-compat-20261229)에 Push했다. 원격 ref와 같은 SHA를 확인했다. 이 결과와 한글 보존 원본을 포함한 빌드 크기를 정정하는 후속 문서 커밋은 기능 SHA와 구분하며, 최신 HEAD는 실제 `git log`/원격 ref를 따른다.
 
+운영 후속은 도구 준비 `1f8b1f814359429f7f55ebbec4a26d3864c8ae9b`·도구 보완 `88f756e17fa4a98ce3c4d17fe6c453f942d92729`에 보존했다. 운영에 적용한 main.py는1f8b1f8의 파일과 동일하고, 이 결과를 기록하는 후속 문서/읽기 전용 감사 도구 커밋과 구분한다. 운영 후속도 같은 공식 개발 브랜치에 Push하며 두 main/튜터링은 갱신하지 않는다.
+
 | 최종 확인 | 결과 |
 | --- | --- |
 | 공식 개발 브랜치 | 기능 `a5a120d` Push 성공, 이 기록의 후속 문서도 같은 개발 브랜치에 보존 |
 | 공식 main | `aaa79e56a85c0296e707836a39ffdcd580bcee8b` 그대로 |
 | 튜터링 개발/main | 개발 `b1c4e47e7911a80b453774963d7753409dc1efe1`, main `71a25ce9441198ea9a663b3d5e55bd69134998f7` 그대로. 추가 Push 없음 |
 | 공식 Actions | 기능 SHA의 push 실행0건. Pages 자동 배포 없음 |
-| 공개 Pages/API | 기존 계절 manifest/SHA와 offline capability만 유지. 원격 음원 다운로드0 |
+| 공개 Pages/API | 웹은 기존 계절 manifest/SHA 유지. API는 승인 후 구/신 게임과 offline/parry capability 지원으로 갱신. 원격 음원 다운로드0 |
 | 튜터링 Actions 조회 | 이번 비인증 GitHub workflow GET은404여서 현재 비활성 상태를 새로 확정하지 못함. 이전 비활성 확인 이력/공식 저장소만 배포하는 workflow 조건을 유지하며 설정 변경0 |
 | 코드/자산 보존 | 구 WAV는 Git에서100% rename으로 확인. Pygame/기존 이미지·실제 점수·schema diff0. 비밀 키 블록/비밀번호 URL·민감 확장자 검사0건 |
 | 정리 | 이번 임시 PostgreSQL/공개·로컬 API·전용 정적 서버·Edge/Chrome 종료. QA·지문·로그·임시DB/CSV는 Git 제외. 권한 있는 최종 전체 git status에서 변경/미추적0 확인 |
 
-서버만의 임의 소스 수정은 없다. 운영 API·두 main·공개 웹은 아직 변경하지 않았다. 다음 단계는 **이 보고서를 검토한 뒤 운영 API 한 파일 적용·최신 백업/격리 복원·필요 앱 재시작의 별도 승인**이다. 승인 후에는 위 순서1부터 재개한다. 최종 목표인 운영/웹 배포 완료를 이 65% 단계와 혼동하지 않는다.
+운영 API는 승인받아 검증된 Git 소스 한 파일로 갱신했고 소스 대응 기록을 남겼다. 두 main·공개 웹은 아직 변경하지 않았다. 다음 단계는 **운영 결과를 검토한 뒤 공식 main 반영/Push·GitHub Pages 자동 배포의 별도 승인**이다. 승인 후 위 순서5부터 재개한다. 최종 목표인 웹 배포 완료를 이85% 단계와 혼동하지 않는다.

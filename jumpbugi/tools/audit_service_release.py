@@ -166,7 +166,7 @@ def database_snapshot(environment):
             options="-c default_transaction_read_only=on -c statement_timeout=5000 "
                     "-c lock_timeout=2000 -c timezone=UTC") as connection:
         connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        result = {"available": True,
+        result = {"available": True, "server_version_num": connection.info.server_version,
                   "read_only": connection.execute("SHOW transaction_read_only").fetchone()[0],
                   "isolation": connection.execute("SHOW transaction_isolation").fetchone()[0],
                   "tables": {}}
