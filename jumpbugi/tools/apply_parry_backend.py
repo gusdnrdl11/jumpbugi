@@ -2,7 +2,8 @@
 
 Execute as root through SSH stdin, prefixed by PAYLOAD_B64 and HELPER_SOURCE_B64.
 Reuse the repository's reviewed deployment helpers without invoking its migration.
-Only the generated clone receives QA writes. No DDL/GRANT runs on the live DB.
+Only the generated clone receives QA writes. No new migration/GRANT is applied.
+The app retains its existing idempotent schema initialization on normal startup.
 """
 import argparse
 import ast
@@ -242,12 +243,14 @@ def apply(h, data, backup, live, state):
             require(row == tuple(run[k] for k in ('player_id','nickname','score','game_version','device_type')))
     preimage = backup / 'parry-source-preimage'
     preimage.mkdir(mode=0o700)
-    h.write_private(preimage / 'release.json', {'candidate_commit':data['commit'],'before_lf_sha256':OLD_SHA,
+    h.write_private(preimage / 'release.json', {'candidate_commit':data['commit'],
+        'operator_tool_commit':data.get('operator_commit',data['commit']),'before_lf_sha256':OLD_SHA,
         'after_lf_sha256':NEW_SHA,'working_directory':str(directory),'schema_lf_sha256':SCHEMA_SHA})
     descriptor = os.open(preimage / 'main.py',os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
     with os.fdopen(descriptor,'wb') as stream:
         stream.write(original); stream.flush(); os.fsync(stream.fileno())
-    report = {'status':'failed','database_ddl':False,'live_qa_writes':0,'source_commit':data['commit'],
+    report = {'status':'failed','new_schema_migration':False,'existing_schema_initialization_unchanged':True,
+              'live_qa_writes':0,'source_commit':data['commit'],'operator_tool_commit':data.get('operator_commit',data['commit']),
               'working_directory':str(directory),'backup_directory':str(backup),'source_backup':str(preimage)}
     changed = False
     try:

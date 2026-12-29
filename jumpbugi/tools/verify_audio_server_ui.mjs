@@ -11,18 +11,27 @@ const cloud = 'https://140.83.82.104';
 const targetBase = publicClone ? pages : base;
 const webRoot = fileURLToPath(new URL('../web/', import.meta.url));
 const credentials = new Map();
+const renamedNickname = '검사' + process.pid;
 for (const url of [base, cdp]) assert.equal(url.hostname, '127.0.0.1');
 const output = resolve(process.argv[4]); await mkdir(output, { recursive: true });
 const targets = await (await fetch(new URL('/json/list',cdp))).json();
 const socket = new WebSocket(targets.find(t=>t.type==='page').webSocketDebuggerUrl);
 await new Promise((done,fail)=>{socket.onopen=done;socket.onerror=fail;});
 let id=0;const pending=new Map(),errors=[],external=[];
-const report={passed:false,production_requests:0,real_mobile_device:false,public_clone:publicClone,checks:[],runs:[],errors,external};
+const report={passed:false,production_requests:0,real_mobile_device:false,public_clone:publicClone,canceled_intercepts:0,checks:[],runs:[],errors,external};
 const send=(method,params={})=>new Promise((done,fail)=>{
   const key=++id,timer=setTimeout(()=>{pending.delete(key);fail(Error(method+' timeout'));},15000);
   pending.set(key,{done:r=>{clearTimeout(timer);done(r);},fail:r=>{clearTimeout(timer);fail(r);}});
   socket.send(JSON.stringify({id:key,method,params}));
 });
+async function failedIntercept(requestId,error){
+  // Navigating/releasing title media can cancel an in-flight static request.
+  // CDP then rejects the late fulfillment; gameplay/API failures still fail QA.
+  if(/Invalid InterceptionId/.test(error.message)){report.canceled_intercepts++;return;}
+  errors.push(error.message);
+  try{await send('Fetch.failRequest',{requestId,errorReason:'Failed'});}
+  catch(failure){if(/Invalid InterceptionId/.test(failure.message))report.canceled_intercepts++;else errors.push(failure.message);}
+}
 socket.onmessage=async event=>{
   const m=JSON.parse(event.data);
   if(m.id){const p=pending.get(m.id);if(!p)return;pending.delete(m.id);m.error?p.fail(Error(m.error.message)):p.done(m.result);}
@@ -37,7 +46,7 @@ socket.onmessage=async event=>{
         const type={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.json':'application/json',
           '.png':'image/png','.svg':'image/svg+xml','.mp3':'audio/mpeg','.wav':'audio/wav'}[extname(relative)]||'application/octet-stream';
         await send('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:type}],body:bytes.toString('base64')});
-      }catch(error){errors.push(error.message);await send('Fetch.failRequest',{requestId,errorReason:'Failed'});}
+      }catch(error){await failedIntercept(requestId,error);}
       return;
     }
     if(publicClone && url.origin===cloud && url.pathname.startsWith('/api/')){
@@ -54,12 +63,13 @@ socket.onmessage=async event=>{
         const returned=[...response.headers].filter(([k])=>k==='content-type'||k.startsWith('access-control-'))
           .map(([name,value])=>({name,value}));
         await send('Fetch.fulfillRequest',{requestId,responseCode:response.status,responseHeaders:returned,body:bytes.toString('base64')});
-      }catch(error){errors.push(error.message);await send('Fetch.failRequest',{requestId,errorReason:'Failed'});}
+      }catch(error){await failedIntercept(requestId,error);}
       return;
     }
     const allowed=url.origin===base.origin||['data:','blob:'].includes(url.protocol);
     if(!allowed)external.push(url.origin);
-    void send(allowed?'Fetch.continueRequest':'Fetch.failRequest',{requestId,...(allowed?{}:{errorReason:'BlockedByClient'})});
+    void send(allowed?'Fetch.continueRequest':'Fetch.failRequest',{requestId,...(allowed?{}:{errorReason:'BlockedByClient'})})
+      .catch(error=>failedIntercept(requestId,error));
   }
 };
 const delay=ms=>new Promise(done=>setTimeout(done,ms));
@@ -92,15 +102,15 @@ try{
   const first=await saved();
   report.checks.push('desktop natural game over is saved through actual local HTTP');
   await evaluate(`document.getElementById('nickname-edit-button').click();
-    document.getElementById('nickname-input').value='오디오검사';
+    document.getElementById('nickname-input').value=${JSON.stringify(renamedNickname)};
     document.getElementById('nickname-form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));`);
-  await until('__JUMPBUGI__.server.registeredNickname === "오디오검사"');
+  await until('__JUMPBUGI__.server.registeredNickname === '+JSON.stringify(renamedNickname));
   const identity=await evaluate('JSON.parse(localStorage.getItem("jumpbugi.web.v1.identity"))');
   assert.notEqual(identity.player_id,first.player_id);
   await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
   await send('Page.navigate',{url:publicClone?targetBase.href:new URL('/?server=1',base).href});
-  await until('window.__JUMPBUGI__?.phase === "ready" && __JUMPBUGI__.server.registeredNickname === "오디오검사"');
+  await until('window.__JUMPBUGI__?.phase === "ready" && __JUMPBUGI__.server.registeredNickname === '+JSON.stringify(renamedNickname));
   const p=await evaluate(`(()=>{const r=document.getElementById('game-canvas').getBoundingClientRect();return{x:r.x+r.width*.6,y:r.y+r.height*.4};})()`);
   await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...p,id:1}]});
   await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
