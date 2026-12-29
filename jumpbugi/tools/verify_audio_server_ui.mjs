@@ -1,27 +1,63 @@
 // Local server mode, actual browser inputs/requests and PostgreSQL evidence.
 // Called only by verify_parry_api_compat.py against its disposable cluster.
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { resolve, extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 const base = new URL(process.argv[2]), cdp = new URL(process.argv[3]);
+const publicClone = process.argv[5] === '--public-clone';
+const pages = new URL('https://gusdnrdl11.github.io/jumpbugi/');
+const cloud = 'https://140.83.82.104';
+const targetBase = publicClone ? pages : base;
+const webRoot = fileURLToPath(new URL('../web/', import.meta.url));
+const credentials = new Map();
 for (const url of [base, cdp]) assert.equal(url.hostname, '127.0.0.1');
 const output = resolve(process.argv[4]); await mkdir(output, { recursive: true });
 const targets = await (await fetch(new URL('/json/list',cdp))).json();
 const socket = new WebSocket(targets.find(t=>t.type==='page').webSocketDebuggerUrl);
 await new Promise((done,fail)=>{socket.onopen=done;socket.onerror=fail;});
 let id=0;const pending=new Map(),errors=[],external=[];
-const report={passed:false,production_requests:0,real_mobile_device:false,checks:[],runs:[],errors,external};
+const report={passed:false,production_requests:0,real_mobile_device:false,public_clone:publicClone,checks:[],runs:[],errors,external};
 const send=(method,params={})=>new Promise((done,fail)=>{
   const key=++id,timer=setTimeout(()=>{pending.delete(key);fail(Error(method+' timeout'));},15000);
   pending.set(key,{done:r=>{clearTimeout(timer);done(r);},fail:r=>{clearTimeout(timer);fail(r);}});
   socket.send(JSON.stringify({id:key,method,params}));
 });
-socket.onmessage=event=>{
+socket.onmessage=async event=>{
   const m=JSON.parse(event.data);
   if(m.id){const p=pending.get(m.id);if(!p)return;pending.delete(m.id);m.error?p.fail(Error(m.error.message)):p.done(m.result);}
   else if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.text);
   else if(m.method==='Fetch.requestPaused'){
-    const {requestId,request}=m.params,url=new URL(request.url),allowed=url.origin===base.origin||['data:','blob:'].includes(url.protocol);
+    const {requestId,request}=m.params,url=new URL(request.url);
+    if(publicClone && url.origin===pages.origin && url.pathname.startsWith(pages.pathname)){
+      try {
+        const relative=decodeURIComponent(url.pathname.slice(pages.pathname.length))||'index.html';
+        assert.ok(!relative.split('/').includes('..')&&!relative.includes('\\'));
+        const bytes=await readFile(resolve(webRoot,relative));
+        const type={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.json':'application/json',
+          '.png':'image/png','.svg':'image/svg+xml','.mp3':'audio/mpeg','.wav':'audio/wav'}[extname(relative)]||'application/octet-stream';
+        await send('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:type}],body:bytes.toString('base64')});
+      }catch(error){errors.push(error.message);await send('Fetch.failRequest',{requestId,errorReason:'Failed'});}
+      return;
+    }
+    if(publicClone && url.origin===cloud && url.pathname.startsWith('/api/')){
+      try {
+        const headers={Origin:pages.origin};
+        for(const [k,v]of Object.entries(request.headers))if(['authorization','content-type','access-control-request-method','access-control-request-headers'].includes(k.toLowerCase()))headers[k]=v;
+        if(request.method==='POST'&&url.pathname==='/api/players'){
+          const body=JSON.parse(request.postData);const token=Object.entries(headers).find(([k])=>k.toLowerCase()==='authorization')?.[1];
+          if(token)credentials.set(body.player_id,token);
+        }
+        const response=await fetch(new URL(url.pathname+url.search,base),{method:request.method,headers,
+          ...(request.postData===undefined?{}:{body:request.postData})});
+        const bytes=Buffer.from(await response.arrayBuffer());
+        const returned=[...response.headers].filter(([k])=>k==='content-type'||k.startsWith('access-control-'))
+          .map(([name,value])=>({name,value}));
+        await send('Fetch.fulfillRequest',{requestId,responseCode:response.status,responseHeaders:returned,body:bytes.toString('base64')});
+      }catch(error){errors.push(error.message);await send('Fetch.failRequest',{requestId,errorReason:'Failed'});}
+      return;
+    }
+    const allowed=url.origin===base.origin||['data:','blob:'].includes(url.protocol);
     if(!allowed)external.push(url.origin);
     void send(allowed?'Fetch.continueRequest':'Fetch.failRequest',{requestId,...(allowed?{}:{errorReason:'BlockedByClient'})});
   }
@@ -34,7 +70,8 @@ const key=async(code,value,number)=>{for(const type of ['keyDown','keyUp'])await
 async function saved(){
   await until('__JUMPBUGI__.phase === "gameover" && __JUMPBUGI__.server.pendingCount === 0');
   const run=await evaluate('JSON.parse(localStorage.getItem("jumpbugi.web.v1.results")).at(-1)');
-  const response=await fetch(new URL('/api/runs?player_id='+run.player_id,base));
+  const headers=publicClone?{Origin:pages.origin,Authorization:credentials.get(run.player_id)}:{};
+  const response=await fetch(new URL('/api/runs?player_id='+run.player_id,base),{headers});
   assert.equal(response.status,200);const saved=(await response.json()).items.find(r=>r.run_id===run.run_id);
   assert.ok(saved);for(const [k,v]of Object.entries(run)){
     if(k==='played_at')assert.equal(Date.parse(saved[k]),Date.parse(v));else assert.deepEqual(saved[k],v,k);
@@ -46,7 +83,7 @@ try{
   await send('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
   await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
   await send('Emulation.setTouchEmulationEnabled',{enabled:false});
-  await send('Page.navigate',{url:new URL('/?server=1',base).href});
+  await send('Page.navigate',{url:publicClone?targetBase.href:new URL('/?server=1',base).href});
   await until('window.__JUMPBUGI__?.phase === "ready" && __JUMPBUGI__.server.registeredNickname');
   assert.equal(await evaluate('__JUMPBUGI__.server.enabled'),true);
   await evaluate('document.getElementById("game-canvas").focus()');await key('Space',' ',32);
@@ -62,7 +99,7 @@ try{
   assert.notEqual(identity.player_id,first.player_id);
   await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
-  await send('Page.navigate',{url:new URL('/?server=1',base).href});
+  await send('Page.navigate',{url:publicClone?targetBase.href:new URL('/?server=1',base).href});
   await until('window.__JUMPBUGI__?.phase === "ready" && __JUMPBUGI__.server.registeredNickname === "오디오검사"');
   const p=await evaluate(`(()=>{const r=document.getElementById('game-canvas').getBoundingClientRect();return{x:r.x+r.width*.6,y:r.y+r.height*.4};})()`);
   await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...p,id:1}]});
@@ -80,7 +117,8 @@ try{
   await evaluate(`(()=>{const e=__JUMPBUGI__.engine;e.spawnObstacle('sj.png');e.obstacle.x=e.playerX+35;})()`);
   const second=await saved();assert.equal(second.game_version,'0.2.0');assert.ok(second.score>=20);
   assert.equal(second.player_id,identity.player_id);assert.equal(second.device_type,'mobile');
-  const previous=await(await fetch(new URL('/api/runs?player_id='+first.player_id,base))).json();
+  const previous=await(await fetch(new URL('/api/runs?player_id='+first.player_id,base),
+    {headers:publicClone?{Origin:pages.origin,Authorization:credentials.get(first.player_id)}:{}})).json();
   assert.equal(previous.items.find(r=>r.run_id===first.run_id).nickname,first.nickname);
   report.checks.push('mobile touch start/swipe parry score and new nickname UUID are saved; prior ownership remains');
   const screenshot=await send('Page.captureScreenshot',{format:'png'});
