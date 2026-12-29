@@ -134,6 +134,31 @@ def read_state(h, raw):
     return path, state
 
 
+def verify_browser_results(h, state, browser):
+    """Read the exact synthetic browser results before removing the owned clone."""
+    require(browser.get('passed') and len(browser.get('runs',[])) == 2)
+    require(pg("SELECT oid FROM pg_database WHERE datname='" + state['database'] + "';") == str(state['database_oid']))
+    import psycopg
+    from psycopg.conninfo import make_conninfo
+    url = make_conninfo(h.private_database_url(),dbname=state['database'])
+    with psycopg.connect(url,connect_timeout=5,options='-c default_transaction_read_only=on') as connection:
+        for run in browser['runs']:
+            row = connection.execute('SELECT to_jsonb(t) FROM public.runs t WHERE run_id=%s',(run['run_id'],)).fetchone()
+            require(row is not None)
+            for name,value in run.items():
+                if name == 'played_at':
+                    require(datetime.fromisoformat(row[0][name].replace('Z','+00:00'))
+                            == datetime.fromisoformat(value.replace('Z','+00:00')))
+                else:
+                    require(row[0][name] == value)
+            eligibility = connection.execute('SELECT verification_status,ranking_eligible FROM public.play_analysis '
+                                             'WHERE run_id=%s',(run['run_id'],)).fetchone()
+            require(eligibility == ('verified_online',True))
+    result = {'direct_sql_rows_matched':2,'analysis_verified_online':2,'read_only':True}
+    h.write_private(Path(state['directory']) / ('browser-sql-' + uuid4().hex + '.json'),result)
+    return result
+
+
 def stage(h, data, backup, live):
     from psycopg.conninfo import make_conninfo
     import psycopg
@@ -300,8 +325,11 @@ def main():
     args = parser.parse_args()
     h = helpers(); data = payload(PAYLOAD_B64)
     if args.step == 'cleanup':
-        _,state = read_state(h,data['stage_state']); cleanup_clone(state)
-        result = {'status':'ok','clone_api_stopped':True,'clone_deleted_identity_checked':True}
+        _,state = read_state(h,data['stage_state'])
+        verification = data.get('verification',{}).get('browser')
+        matched = verify_browser_results(h,state,verification) if verification else {}
+        cleanup_clone(state)
+        result = {'status':'ok','clone_api_stopped':True,'clone_deleted_identity_checked':True,**matched}
     else:
         backup = h.verify_backup(data); live = h.private_database_url()
         require(not h.LATCH.exists() and not h.LATCH.is_symlink()); h.verify_policies(data)

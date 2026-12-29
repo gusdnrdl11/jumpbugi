@@ -1,14 +1,18 @@
-// Native browser/audio checks against local files only; no production requests.
-// Start a dedicated headless browser, then pass --base and --cdp (loopback only).
+// Native browser/audio checks; published mode still uses authorized local audio.
+// Dedicated loopback CDP required. --mode published reads official static files.
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { resolve, extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 const args = new Map();
 for (let i = 2; i < process.argv.length; i += 2) args.set(process.argv[i], process.argv[i + 1]);
-const base = new URL(args.get('--base') ?? 'http://127.0.0.1:8032');
+const published = args.get('--mode') === 'published';
+const base = new URL(published ? 'https://gusdnrdl11.github.io/jumpbugi/' : args.get('--base') ?? 'http://127.0.0.1:8032');
+const webRoot = fileURLToPath(new URL('../web/', import.meta.url));
 const cdp = new URL(args.get('--cdp') ?? 'http://127.0.0.1:9233');
 const output = resolve(args.get('--out') ?? 'output/audio-intro/browser');
-for (const url of [base, cdp]) assert.ok(['127.0.0.1', 'localhost'].includes(url.hostname));
+assert.ok(['127.0.0.1','localhost'].includes(cdp.hostname));
+if (!published) assert.ok(['127.0.0.1','localhost'].includes(base.hostname));
 await mkdir(output, { recursive: true });
 const targets = await (await fetch(new URL('/json/list', cdp))).json();
 const target = targets.find(t => t.type === 'page');
@@ -17,6 +21,7 @@ await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail;
 let sequence = 0, failAudio = false;
 const pending = new Map(), errors = [], blocked = [], headers = {};
 const report = { passed: false, production_requests: 0, expected_audio_failures: 0, real_mobile_device: false,
+  published_static: published, remote_audio_requests: 0, audio_source: 'authorized-local-files',
   human_listening: false, visibility: 'synthetic visibilitychange', checks: [], errors, blocked, headers };
 const send = (method, params = {}) => new Promise((done, fail) => {
   const id = ++sequence, timer = setTimeout(() => { pending.delete(id); fail(Error(method + ' timeout')); }, 15000);
@@ -38,6 +43,17 @@ socket.onmessage = event => {
     if (failAudio && url.origin === base.origin && url.pathname.includes('/assets/audio/')) {
       report.expected_audio_failures++;
       void send('Fetch.failRequest', { requestId, errorReason: 'ConnectionFailed' });
+      return;
+    }
+    if (published && url.origin === base.origin && url.pathname.startsWith(base.pathname)
+        && ['.mp3','.wav','.ogg','.m4a','.aac','.flac'].includes(extname(url.pathname).toLowerCase())) {
+      const relative=decodeURIComponent(url.pathname.slice(base.pathname.length));
+      assert.ok(!relative.split('/').includes('..')&&!relative.includes('\\'));
+      void readFile(resolve(webRoot,relative)).then(bytes=>send('Fetch.fulfillRequest',{
+        requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:relative.endsWith('.wav')?'audio/wav':'audio/mpeg'}],
+        body:bytes.toString('base64')})).catch(error=>{
+          if(!/Invalid InterceptionId/.test(error.message))errors.push(error.message);
+        });
       return;
     }
     const allowed = url.origin === base.origin || ['data:', 'blob:'].includes(url.protocol);
@@ -77,7 +93,7 @@ const force = id => evaluate(`(() => {const e=__JUMPBUGI__.engine;e.obstacle.x=1
 async function load(mobile) {
   await send('Emulation.setDeviceMetricsOverride', { width: mobile ? 390 : 1280, height: mobile ? 844 : 900, deviceScaleFactor: 1, mobile });
   await send('Emulation.setTouchEmulationEnabled', { enabled: mobile, maxTouchPoints: 1 });
-  await send('Page.navigate', { url: new URL('/?seasonDebug=1', base).href });
+  await send('Page.navigate', { url: new URL('./?seasonDebug=1', base).href });
   await until('window.__JUMPBUGI__?.phase === "ready" && __JUMPBUGI__.audio.ambienceReady', 'ready and native decodes');
   await evaluate(`(async () => {
     const release=document.querySelector('meta[name="jumpbugi-release"]').content;
@@ -217,15 +233,15 @@ try {
   assert.ok(Object.values(headers).every(v=>v.status===200&&v.mime==='audio/mpeg'));
   failAudio = true;
   await send('Network.setCacheDisabled', { cacheDisabled: true });
-  await send('Page.navigate', { url: base.href });
+  await send('Page.navigate', { url: published ? new URL('./?seasonDebug=1',base).href : base.href });
   await until('window.__JUMPBUGI__?.phase === "ready"', 'ready despite audio download failure');
   const savedBeforeFailure = await evaluate('JSON.parse(localStorage.getItem("jumpbugi.web.v1.results")||"[]").length');
   await evaluate('document.getElementById("game-canvas").focus()');
   await key('Space',' ',32);
   await until('__JUMPBUGI__.phase === "gameover"', 'natural game over with missing sounds');
-  assert.equal(await evaluate('JSON.parse(localStorage.getItem("jumpbugi.web.v1.results")||"[]").length'),savedBeforeFailure+1);
+  assert.equal(await evaluate('JSON.parse(localStorage.getItem("jumpbugi.web.v1.results")||"[]").length'),savedBeforeFailure+(published?0:1));
   assert.ok(report.expected_audio_failures >= 9);
-  check('audio-network-failure-keeps-natural-gameplay-and-result-saving');
+  check(published?'audio-network-failure-keeps-practice-gameplay-record-free':'audio-network-failure-keeps-natural-gameplay-and-result-saving');
   assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
   report.passed=true;
 } catch(error) { report.failure=error.stack; process.exitCode=1; }

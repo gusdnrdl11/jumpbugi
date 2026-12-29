@@ -1,6 +1,6 @@
 # 점프부기 현재 구조
 
-**최신 로컬 웹0.5.0:** `GameAudio`가 사용자 제공 MP3를 캐시/디코딩하고 실제 ACTIVE 이벤트를 페이드 루프로, `SeasonalEvents.iceContactCount`의 접촉 경계를 단발음으로 관찰한다. 오디오는 물리/추첨/서버 payload를 제어하지 않는다. 기존 splash 다음 ready에 PC/coarse-pointer 안내와 달리는 부기를 표시하고 기존 transition 동안 안내만 사라진다. 실제 실행·검증·승인 지점은 [오디오/인트로 보고서](AUDIO_INTRO_RELEASE_2026-12-29.md)를 따른다. 아래 0.4.1은 이전 연출 개선 기록이다.
+**최신 공식 웹0.5.0(bffca04):** `GameAudio`가 제공 MP3를 캐시/디코딩하고 실제 ACTIVE 이벤트를 페이드 루프로, `SeasonalEvents.iceContactCount`의 접촉 경계를 단발음으로 관찰한다. 오디오는 물리/추첨/서버 payload를 제어하지 않는다. 기존 splash 다음 ready의 PC/coarse-pointer 안내와 달리는 부기, transition의 안내 fade를 유지한다. 운영 API/공식 웹 배포와 실제 공개파일·격리SQL 검증을 마쳤으며 [최종 구조·실행·검증 범위](AUDIO_INTRO_RELEASE_2026-12-29.md)를 따른다. 아래0.4.1은 이전 기록이다.
 
 **2026-12-29 패링 연출 개선 로컬 후보:** 웹 `0.4.1`·`20261229-parry-refine-1`, 게임 기록 계약/API `0.2.0`이다. `ShellParry.deflect()`가 게임/계절 난수를 소비하지 않는 별도 난수로 좌우 방향·X/Y 속도·회전 방향/속도를 한 번 정하고 `advance()`가 중력·회전을 적분한다. 상승 각도와 최고 높이는 초기 속도로부터 정해진다. 양쪽 화면 경계·수명·최대 개체수로 연출을 정리한다. 기존 `parry-renderer.js`의 원래 장애물 이미지 렌더를 재사용한다. `GameEngine.updateStep()`의 사망 처리에서 패링 상태를 초기화하지 않고 `gameOver`로 갱신을 멈춘다. `setCrouching()`은 사망 후 해제 입력도 거절하므로 `finishRun()`·키 해제·터치 취소·blur가 마지막 이미지를 바꾸지 않는다. 새 판의 `reset()`에서 상태를 초기화한다. 5프레임 250ms·20점·고정 mask·낮은 비행 `low: -92`와 계절·저장·서버 규칙을 유지한다. 최신 후속 지시에 따라 개발 브랜치에서 API 하위 호환을 검증·보존하며 공식 main Push·웹 배포·운영 API/DB 변경은 보류한다. 버전별 서버 diff·격리 SQL/HTTP 검증·승인 후 적용 순서는 [API 호환 보고서](PARRY_API_COMPATIBILITY_2026-12-29.md)를 따른다. 설정·검증·남은 한계는 [패링 관리본](PARRY.md)을 따른다. 아래 계절 버전 `0.3.0`은 기존 공개 배포 이력이다.
 

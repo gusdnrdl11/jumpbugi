@@ -5,7 +5,8 @@ import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const base = new URL(process.argv[2]), cdp = new URL(process.argv[3]);
-const publicClone = process.argv[5] === '--public-clone';
+const publicClone = ['--public-clone', '--live-static-clone'].includes(process.argv[5]);
+const liveStatic = process.argv[5] === '--live-static-clone';
 const pages = new URL('https://gusdnrdl11.github.io/jumpbugi/');
 const cloud = 'https://140.83.82.104';
 const targetBase = publicClone ? pages : base;
@@ -18,7 +19,9 @@ const targets = await (await fetch(new URL('/json/list',cdp))).json();
 const socket = new WebSocket(targets.find(t=>t.type==='page').webSocketDebuggerUrl);
 await new Promise((done,fail)=>{socket.onopen=done;socket.onerror=fail;});
 let id=0;const pending=new Map(),errors=[],external=[];
-const report={passed:false,production_requests:0,real_mobile_device:false,public_clone:publicClone,canceled_intercepts:0,checks:[],runs:[],errors,external};
+const report={passed:false,production_requests:0,real_mobile_device:false,public_clone:publicClone,
+  published_static:liveStatic,published_static_requests:0,remote_audio_requests:0,
+  audio_source:'authorized-local-files',canceled_intercepts:0,checks:[],runs:[],errors,external};
 const send=(method,params={})=>new Promise((done,fail)=>{
   const key=++id,timer=setTimeout(()=>{pending.delete(key);fail(Error(method+' timeout'));},15000);
   pending.set(key,{done:r=>{clearTimeout(timer);done(r);},fail:r=>{clearTimeout(timer);fail(r);}});
@@ -42,6 +45,11 @@ socket.onmessage=async event=>{
       try {
         const relative=decodeURIComponent(url.pathname.slice(pages.pathname.length))||'index.html';
         assert.ok(!relative.split('/').includes('..')&&!relative.includes('\\'));
+        if(liveStatic&&!['.mp3','.wav','.ogg','.m4a','.aac','.flac'].includes(extname(relative).toLowerCase())){
+          report.published_static_requests++;
+          await send('Fetch.continueRequest',{requestId});
+          return;
+        }
         const bytes=await readFile(resolve(webRoot,relative));
         const type={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.json':'application/json',
           '.png':'image/png','.svg':'image/svg+xml','.mp3':'audio/mpeg','.wav':'audio/wav'}[extname(relative)]||'application/octet-stream';

@@ -33,6 +33,7 @@ const report = { run_tag: runTag, started_at: new Date().toISOString(), passed: 
   mode: liveStatic ? 'published-static-mocked-api' : 'local-candidate-mocked-api',
   expected_release: expectedRelease, fresh_initial_profiles: true,
   production_writes: 0, live_requests: 0, live_static_requests: 0, live_api_requests: 0,
+  remote_audio_requests: 0, audio_source: 'authorized-local-files',
   real_mobile_device: false,
   sound_verification: 'Native MP3/WAV decoding, HTML media playhead/loop, and Web Audio source starts; no human listening',
   visibility_control: 'Synthetic document.hidden/visibilityState plus visibilitychange; not an operating-system tab switch',
@@ -175,7 +176,7 @@ async function connect(browser, result, server) {
         const relative = decodeURIComponent(address.pathname.slice('/jumpbugi/'.length)) || 'index.html';
         const filename = path.resolve(webRoot, relative);
         assert.ok(filename.startsWith(webRoot + path.sep), 'Candidate path stays inside web/');
-        if (liveStatic) {
+        if (liveStatic && !['.mp3', '.wav', '.ogg', '.m4a', '.aac', '.flac'].includes(path.extname(filename).toLowerCase())) {
           // The only live-network escape: GET, exact Pages origin, project
           // static prefix. All API methods still enter the mocks below.
           result.asset_requests++;

@@ -1,5 +1,9 @@
 # Oracle Cloud 배포·보안 점검 및 운영 기록
 
+## 2026-12-29 공식 웹까지 배포 완료
+
+API85% 결과 뒤 사용자가 bffca04의 main/Pages 반영을 승인했다. 11:22 KST Actions52432350795 verify/deploy success, 공개114파일/HEAD11·PC/모바일모사 오디오27/계절14 및 실제 공개웹→Oracle PG16 clone SQL2행 PASS다. 이 단계는 운영 앱/서비스를 바꾸지 않았고 7객체/권한·26정책·모든 주요 PID 보존을 확인했다. 새 config/custom backup·독립 복원·QA clone 정리도 PASS다. [새 백업 경로·동일 API source·정확한 격리 범위·비용/외부 사본 미확인](AUDIO_INTRO_RELEASE_2026-12-29.md)을 따른다. 아래85%/65% 보류는 이전 단계다.
+
 ## 2026-12-29 패링 호환 운영 한 파일 적용 — 승인 후 완료
 
 사용자의 후속 승인에 따라 최신 config/custom dump·독립 복원과 실제PG16.16 clone의 서버52·JS/HTTP6·브라우저2 검증을 통과하고, **10:40 KST** 기존 운영 경로의 `server/main.py`만 원자 교체한 뒤 `jumpbugi.service`만 재시작했다. Git1f8b1f8의 동일 소스/도구88f756e 대응을 root 전용 백업에 기록했다. 운영7객체 행/역할/ACL·26보호 경로·Nginx/PG/SSH PID 보존, 운영QA 쓰기/새권한·마이그레이션/인프라 변경0이다. 공개HTTPS 두 게임/패링·랭킹 읽기·조회 계정 재검사는 PASS다. clone API/DB는 확인 후 정리했다. [백업 경로·시간·실제 증거·복구·미확인](AUDIO_INTRO_RELEASE_2026-12-29.md)을 따른다. **현재85%, 공식 main/Pages는 결과 보고 후 별도 승인 대상**이다. 아래 API 적용 대기는 이전 단계다.

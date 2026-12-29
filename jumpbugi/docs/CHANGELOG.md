@@ -1,5 +1,12 @@
 # 변경 기록
 
+## 2026-12-29 — 공식 웹0.5.0 승인 배포·기술100%
+
+- API 결과 보고 후 웹 단계 승인. bffca04를 공식 main에 fast-forward/Push, Actions52432350795 verify/deploy success. CI웹214·공개경계9·릴리스8 PASS.
+- 공개114파일·음원HEAD11(오디오본문0 bytes)·공개Chrome/Edge/모바일 오디오27·계절/인트로14·공개웹→Oracle PG16 격리2행의 모든 필드/온라인 자격SQL PASS.
+- 새 최신 백업/독립 복원·서버52/JS6·clone 정리 PASS, 운영7객체 행·권한·26정책·주요 PID 보존. 운영QA 쓰기/추가 앱 재시작0, 튜터링 추가Push0.
+- [실제배포SHA/후속문서HEAD·근거·청취/실물/OCI/외부사본 미확인](AUDIO_INTRO_RELEASE_2026-12-29.md)을 구분한다. Pygame 원본/실제 점수·새 데스크톱/Raspberry Pi는 변경하지 않았다.
+
 ## 2026-12-29 — 운영 패링 호환 API 승인 적용·85%
 
 - 사용자 후속 승인으로 최신 비공개 백업59,106-byte dump/28,339-byte config·독립 복원 PASS. 실제PG16.16 clone에서 서버52·JS/SSH/HTTP6·PC/모바일 브라우저2·도구안전8 PASS.
