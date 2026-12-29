@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f2f7fc">
-  <meta name="jumpbugi-release" content="20261229-parry-refine-1">
+  <meta name="jumpbugi-release" content="20261229-audio-intro-1">
   <meta name="description" content="상상부기와 함께 한성의 사계절을 달려요. PC와 모바일에서 즐기는 점프부기 웹버전.">
   <title>점프부기 · 사계절을 달려요</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=20261229-parry-refine-1">
-  <script type="module" src="./src/app.js?v=20261229-parry-refine-1"></script>
+  <link rel="stylesheet" href="./style.css?v=20261229-audio-intro-1">
+  <script type="module" src="./src/app.js?v=20261229-audio-intro-1"></script>
 </head>
 <body>
   <main class="app-shell">
@@ -35,7 +35,14 @@
             <canvas id="game-canvas" width="640" height="360" tabindex="0" aria-label="점프부기 게임 화면. Space로 점프, 아래 방향키로 숙이기와 패링, Esc로 일시정지합니다. 모바일은 짧게 터치해 점프, 아래로 쓸어 숙입니다.">이 게임은 HTML Canvas를 지원하는 브라우저에서 실행됩니다.</canvas>
             <button class="icon-button pause-button" id="pause-button" type="button" aria-label="일시정지" title="일시정지 (Esc)" disabled hidden><svg id="pause-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4v12M14 4v12" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
             <div class="stage-overlay loading-overlay" id="loading-overlay" role="status"><div class="loading-spinner"></div><strong id="loading-text" class="visually-hidden">부기가 달릴 길을 준비하고 있어요</strong><span id="loading-detail" class="visually-hidden">이미지 불러오는 중 · 0%</span><button id="reload-button" class="icon-button action-button" type="button" aria-label="다시 불러오기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8a8 8 0 1 0 1 6M19 3v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
-            <div class="stage-overlay ready-overlay" id="ready-overlay" hidden><button class="icon-button action-button" id="start-button" type="button" aria-label="게임 시작" title="게임 시작"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 11 7-11 7Z" fill="currentColor"/></svg></button></div>
+            <div class="stage-overlay ready-overlay" id="ready-overlay" hidden>
+              <div class="intro-guidance" id="intro-guidance">
+                <div class="desktop-guidance"><strong>아무 키나 누르면 시작</strong><p>SPACE 점프 · ↓ 숙이기/패링 · ESC 일시정지</p></div>
+                <div class="mobile-guidance"><strong>화면을 터치하면 시작</strong><p>터치 점프 · 아래로 스와이프 숙이기/패링</p></div>
+                <span class="parry-hint">타이밍 맞춰 숙이면 패링!</span>
+              </div>
+              <button class="icon-button action-button" id="start-button" type="button" aria-label="게임 시작" aria-describedby="intro-guidance" title="게임 시작"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 11 7-11 7Z" fill="currentColor"/></svg></button>
+            </div>
             <div class="stage-overlay pause-overlay" id="pause-overlay" hidden><button class="icon-button action-button" id="resume-button" type="button" aria-label="계속 달리기" title="계속 달리기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 11 7-11 7Z" fill="currentColor"/></svg></button></div>
             <div class="stage-overlay result-overlay" id="result-overlay" hidden><h2 class="game-over-title" id="game-over-title" role="status" aria-live="polite">GAME OVER</h2><p class="restart-hint" id="restart-hint">Enter로 다시 시작</p><button class="icon-button action-button" id="restart-button" type="button" aria-label="다시 달리기" title="다시 달리기 (Enter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8a8 8 0 1 0 1 6M19 3v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
           </div>

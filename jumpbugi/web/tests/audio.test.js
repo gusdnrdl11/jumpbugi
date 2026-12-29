@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { AUDIO_FILES, MUTED_KEY, GameAudio } from '../src/audio.js';
+import { AUDIO_FILES, AUDIO_SETTINGS, EVENT_AUDIO, MUTED_KEY, GameAudio, prepareAmbienceLoop } from '../src/audio.js';
 
 const filename = value => String(value).split('/').at(-1).split('?')[0];
 const settle = async () => { for (let index = 0; index < 8; index++) await Promise.resolve(); };
@@ -51,13 +51,22 @@ class FakeSource extends EventTarget {
   }
   connect(target) { this.target = target; return target; }
   disconnect() { this.disconnected = true; }
-  start() { this.started = true; this.context.starts.push(this); }
-  stop() {
+  start(when = 0, offset = 0) { this.started = true; this.offset = offset; this.context.starts.push(this); }
+  stop(when = 0) {
+    if (when > this.context.currentTime) { this.stopAt = when; return; }
     if (this.stopped) return;
     this.stopped = true;
     this.onended?.();
     this.dispatchEvent(new Event('ended'));
   }
+}
+
+class FakeBuffer {
+  constructor(name, length = 700, sampleRate = 100, channels = 1) {
+    Object.assign(this, { name, length, sampleRate, numberOfChannels: channels, duration: length / sampleRate });
+    this.channels = Array.from({ length: channels }, () => new Float32Array(length));
+  }
+  getChannelData(index) { return this.channels[index]; }
 }
 
 class FakeContext extends EventTarget {
@@ -73,13 +82,21 @@ class FakeContext extends EventTarget {
     this.decodeFailure = false;
   }
   decodeAudioData(bytes, success, failure) {
-    const buffer = { name: new TextDecoder().decode(bytes), duration: 0.2 };
+    const name = new TextDecoder().decode(bytes);
+    const buffer = new FakeBuffer(name, name.includes('rain') || name.includes('cold') || name.includes('wind') ? 700 : 20);
     const operation = this.decodeFailure ? Promise.reject(new Error('decode failed')) : Promise.resolve(buffer);
     if (success || failure) operation.then(success, failure);
     return operation;
   }
   createBufferSource() { return new FakeSource(this); }
-  createGain() { return { gain: { value: 1, setValueAtTime() {} }, connect() {}, disconnect() {} }; }
+  createBuffer(channels, length, rate) { return new FakeBuffer('loop', length, rate, channels); }
+  createGain() {
+    const events = [];
+    return { gain: { value: 1, events,
+      setValueAtTime(value, time) { events.push(['set', value, time]); },
+      linearRampToValueAtTime(value, time) { events.push(['ramp', value, time]); },
+      cancelScheduledValues(time) { events.push(['cancel', time]); } }, connect() {}, disconnect() {} };
+  }
   resume() { this.resumeCalls++; this.state = 'running'; this.dispatchEvent(new Event('statechange')); return Promise.resolve(); }
   suspend() { this.suspendCalls++; this.state = 'suspended'; this.dispatchEvent(new Event('statechange')); return Promise.resolve(); }
   close() { this.closeCalls++; this.state = 'closed'; return Promise.resolve(); }
@@ -210,11 +227,13 @@ test('a new visit attempts intro playback again without changing player or pendi
   assert.ok(storage.writes.every(key => key === MUTED_KEY));
 });
 
-test('the four effects are decoded independently from title streaming', async t => {
+test('effects and ambience are cached independently from title streaming', async t => {
   const { audio, requests } = setup(t);
   await audio.ready;
-  assert.deepEqual(requests.map(filename).sort(), ['bugijump-clean.wav', 'gameover.mp3', 'highscore.mp3', 'parry.wav']);
+  assert.deepEqual(requests.map(filename).sort(), Object.entries(AUDIO_FILES)
+    .filter(([name]) => name !== 'title').map(([, url]) => filename(url)).sort());
   assert.equal(audio.snapshot.effectsReady, true);
+  assert.equal(audio.snapshot.ambienceReady, true);
 });
 
 test('jump effects require an active, unpaused and unfinished run', async t => {
@@ -411,8 +430,8 @@ test('denied local storage does not stop sound controls', async t => {
   assert.equal(fixture.media.paused, false);
 });
 
-test('the short parry cue decodes as non-silent unclipped PCM', () => {
-  const wav = readFileSync(new URL('../assets/audio/sfx/parry.wav', import.meta.url));
+test('the replaced legacy parry preview stays outside the deployed web directory', () => {
+  const wav = readFileSync(new URL('../../tools/fixtures/audio/parry-legacy.wav', import.meta.url));
   assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
   assert.equal(wav.toString('ascii', 8, 12), 'WAVE');
   assert.equal(wav.readUInt16LE(20), 1);
@@ -433,7 +452,7 @@ test('parry playback obeys active-run, pause, mute and game-over controls', asyn
   assert.equal(audio.parry(), false);
   audio.beginRun();
   assert.equal(audio.parry(), true);
-  assert.equal(starts(context, 'parry.wav').length, 1);
+  assert.equal(starts(context, 'jumpbugi_parry_flight.mp3').length, 1);
   audio.setPaused(true);
   assert.equal(audio.parry(), false);
   audio.setPaused(false);
@@ -442,7 +461,133 @@ test('parry playback obeys active-run, pause, mute and game-over controls', asyn
   audio.setMuted(false);
   audio.gameOver();
   assert.equal(audio.parry(), false);
-  assert.equal(starts(context, 'parry.wav').length, 1);
+  assert.equal(starts(context, 'jumpbugi_parry_flight.mp3').length, 1);
+});
+
+const weather = (eventId, extra = {}) => ({ state: 'ACTIVE', eventId, seasonOrdinal: 5,
+  record: { actualStart: 200 }, iceContactCount: 0, ...extra });
+
+test('all supplied event loops start only in ACTIVE and fade out completely on event end', async t => {
+  const fixture = setup(t);
+  const { audio, context, requests } = fixture;
+  await prepareRun(fixture);
+  for (const [id, name] of Object.entries(EVENT_AUDIO)) {
+    audio.updateEnvironment(weather(id, { state: 'WARNING' }));
+    assert.equal(audio.snapshot.ambience, null);
+    audio.updateEnvironment(weather(id));
+    const voice = audio.ambience;
+    assert.equal(voice.name, name);
+    assert.equal(voice.source.loop, true);
+    assert.deepEqual(voice.gain.gain.events.at(-1), ['ramp', AUDIO_SETTINGS.volumes[name], context.currentTime + .45]);
+    for (let i = 0; i < 60; i++) audio.updateEnvironment(weather(id));
+    assert.equal(audio.ambience, voice, 'No duplicate loops per frame');
+    context.currentTime += .2;
+    audio.updateEnvironment(weather(id, { state: 'CLEANUP' }));
+    assert.equal(audio.snapshot.ambience, null);
+    assert.equal(voice.source.stopAt, context.currentTime + .6);
+    assert.deepEqual(voice.gain.gain.events.at(-1), ['ramp', 0, context.currentTime + .6]);
+    context.currentTime += .6;
+    voice.source.stop();
+    assert.equal(audio.snapshot.ambienceVoices, 0);
+  }
+  assert.equal(requests.length, Object.keys(AUDIO_FILES).length - 1, 'No per-event downloads');
+});
+
+test('rapid weather changes keep at most two voices and stop all retiring loops on pause', async t => {
+  const fixture = setup(t);
+  await prepareRun(fixture);
+  for (let i = 0; i < 30; i++) {
+    fixture.audio.updateEnvironment(weather(Object.keys(EVENT_AUDIO)[i % 4]));
+    assert.ok(fixture.audio.snapshot.ambienceVoices <= 2);
+  }
+  fixture.audio.setPaused(true);
+  assert.equal(fixture.audio.snapshot.ambienceVoices, 0);
+});
+
+test('pause, visibility and mute resume only the still active loop at its saved offset', async t => {
+  const fixture = setup(t);
+  const { audio, context } = fixture;
+  await prepareRun(fixture);
+  audio.updateEnvironment(weather('SPRING_RAIN'));
+  context.currentTime = 2;
+  audio.setPaused(true);
+  assert.equal(audio.snapshot.ambienceVoices, 0);
+  audio.setPaused(false);
+  assert.equal(audio.ambience.source.offset, 2);
+  audio.setVisible(false);
+  audio.setVisible(true);
+  await settle();
+  assert.equal(audio.snapshot.ambience, 'springRain');
+  audio.setMuted(true);
+  assert.equal(audio.snapshot.ambienceVoices, 0);
+  audio.updateEnvironment(weather('SPRING_RAIN', { state: 'NO_EVENT_FOR_SEASON' }));
+  audio.setMuted(false);
+  assert.equal(audio.snapshot.ambience, null);
+  audio.updateEnvironment(weather('SUMMER_HEAT'));
+  assert.equal(audio.snapshot.ambience, null, 'Unmapped events remain silent');
+});
+
+test('ice contact edges sound once, never catch up after mute or game over', async t => {
+  const fixture = setup(t);
+  const { audio, context } = fixture;
+  await prepareRun(fixture);
+  audio.updateEnvironment(weather('WINTER_ICE'));
+  assert.equal(starts(context, 'jumpbugi_ice_slip.mp3').length, 0);
+  for (let i = 0; i < 60; i++) audio.updateEnvironment(weather('WINTER_ICE', { iceContactCount: 1 }));
+  assert.equal(starts(context, 'jumpbugi_ice_slip.mp3').length, 1);
+  audio.updateEnvironment(weather('WINTER_ICE', { iceContactCount: 2 }));
+  assert.equal(starts(context, 'jumpbugi_ice_slip.mp3').length, 2);
+  audio.setMuted(true);
+  audio.updateEnvironment(weather('WINTER_ICE', { iceContactCount: 3 }));
+  audio.setMuted(false);
+  audio.updateEnvironment(weather('WINTER_ICE', { iceContactCount: 3 }));
+  audio.gameOver();
+  audio.updateEnvironment(weather('WINTER_ICE', { iceContactCount: 4 }));
+  assert.equal(starts(context, 'jumpbugi_ice_slip.mp3').length, 2);
+});
+
+test('death, restart, intro and disposal clear active and fading weather without changing gameplay', async t => {
+  const fixture = setup(t);
+  const { audio } = fixture;
+  await prepareRun(fixture);
+  for (const clear of [() => audio.gameOver(), () => audio.beginRun(),
+    () => audio.setIntro(true), () => audio.dispose()]) {
+    audio.beginRun();
+    audio.updateEnvironment(weather('SPRING_RAIN'));
+    audio.updateEnvironment(weather('AUTUMN_GUST'));
+    clear();
+    assert.equal(audio.snapshot.ambienceVoices, 0);
+    assert.equal(audio.desiredAmbience, null);
+  }
+});
+
+test('late decoding never replays finished weather or contact effects', async t => {
+  let release;
+  const fixture = setup(t, { gate: new Promise(resolve => { release = resolve; }) });
+  const { audio, context } = fixture;
+  await audio.unlock();
+  audio.beginRun();
+  audio.updateEnvironment(weather('SPRING_RAIN', { iceContactCount: 1 }));
+  audio.gameOver();
+  audio.beginRun();
+  release();
+  await audio.ready;
+  audio.updateEnvironment(weather(null, { state: 'NO_EVENT_FOR_SEASON' }));
+  assert.equal(context.starts.length, 0, 'No unavailable effect or finished weather may replay');
+});
+
+test('loop crossfade joins adjacent samples at its cyclic boundary and keeps duration independent of game time', () => {
+  const context = new FakeContext();
+  const buffer = new FakeBuffer('test', 1000, 1000, 2);
+  for (const channel of buffer.channels) for (let i = 0; i < channel.length; i++) channel[i] = Math.sin(i / 27) * .3;
+  const loop = prepareAmbienceLoop(context, buffer, .06);
+  assert.equal(loop.length, 940);
+  assert.equal(loop.numberOfChannels, 2);
+  for (let c = 0; c < 2; c++) {
+    const samples = loop.getChannelData(c);
+    assert.ok(Math.abs(samples[0] - samples.at(-1)) < .012);
+    assert.ok(Math.abs(samples[59] - samples[60]) < .012);
+  }
 });
 
 test('dispose prevents later title or effect playback', async t => {

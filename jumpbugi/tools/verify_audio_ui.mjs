@@ -57,7 +57,10 @@ function fingerprint(bytes) {
   return `${bytes.length}:${value}`;
 }
 const effectFiles = { jump: 'assets/audio/sfx/bugijump-clean.wav', gameover: 'assets/audio/sfx/gameover.mp3',
-  highscore: 'assets/audio/sfx/highscore.mp3' };
+  highscore: 'assets/audio/sfx/highscore.mp3', parry: 'assets/audio/sfx/jumpbugi_parry_flight.mp3',
+  ice: 'assets/audio/sfx/jumpbugi_ice_slip.mp3', springRain: 'assets/audio/ambience/jumpbugi_spring_rain.mp3',
+  springCold: 'assets/audio/ambience/jumpbugi_spring_cold.mp3', summerRain: 'assets/audio/ambience/jumpbugi_summer_rain.mp3',
+  autumnWind: 'assets/audio/ambience/jumpbugi_autumn_wind.mp3' };
 const fingerprints = {};
 for (const [name, filename] of Object.entries(effectFiles)) {
   const key = fingerprint(await readFile(path.join(webRoot, filename)));
@@ -215,6 +218,11 @@ async function connect(browser, result, server) {
       result.api_requests.push({ path: address.pathname, method: request.method });
       if (request.method === 'OPTIONS') { await fulfill(requestId, 204, '', 'application/json', [], true); return; }
       const body = request.postData === undefined ? undefined : JSON.parse(request.postData);
+      if (address.pathname === '/api/health' && request.method === 'GET') {
+        await fulfill(requestId, 200, { status: 'ok', database: 'ok', mode: 'public', api_version: '0.2.0',
+          capabilities: ['offline_analysis_v1', 'parry_scoring_v1'], supported_game_versions: ['0.1.0', '0.2.0'] },
+        'application/json', [], true); return;
+      }
       if (address.pathname === '/api/players' && request.method === 'POST') {
         server.players.set(body.player_id, body.nickname);
         await fulfill(requestId, 200, body, 'application/json', [], true); return;
@@ -389,7 +397,7 @@ async function intro(client, result) {
   await delay(250);
   assert.ok(await client.evaluate(`${audio}.titleTime`) > first + 0.1, 'Native BGM playhead advances');
   const decoded = await client.evaluate(`${qa}.decoded`);
-  assert.deepEqual(decoded.map(item => item.name).sort(), ['gameover', 'highscore', 'jump']);
+  assert.deepEqual(decoded.map(item => item.name).sort(), Object.keys(effectFiles).sort());
   assert.ok(decoded.every(item => item.duration > 0 && item.frames > 0 && item.channels > 0));
   await client.until(`Number.isFinite(${nativeMedia}?.duration) && ${nativeMedia}.duration>1`);
   const duration = await client.evaluate(`${nativeMedia}.duration`);

@@ -26,6 +26,8 @@ ENVIRONMENT = Path("/etc/jumpbugi/backend.env")
 BACKUPS = Path("/var/lib/jumpbugi-backups")
 TABLES = {"players": "player_id", "runs": "run_id",
           "player_credentials": "player_id", "run_starts": "run_id"}
+ANALYSIS_TABLES = {"offline_analysis_runs": "run_id", "run_ingest_registry": "run_id",
+                   "play_analysis": "run_id"}
 UNITS = (
     "jumpbugi.service", "nginx.service", "postgresql@16-main.service",
     "ssh.service", "vnstat.service", "dev-lab-guard.timer",
@@ -168,7 +170,10 @@ def database_snapshot(environment):
                   "read_only": connection.execute("SHOW transaction_read_only").fetchone()[0],
                   "isolation": connection.execute("SHOW transaction_isolation").fetchone()[0],
                   "tables": {}}
-        for table, primary in TABLES.items():
+        present_analysis = {name: primary for name, primary in ANALYSIS_TABLES.items()
+                            if connection.execute('SELECT to_regclass(%s)', ('public.' + name,)).fetchone()[0]}
+        result['analysis_objects_complete'] = len(present_analysis) == len(ANALYSIS_TABLES)
+        for table, primary in {**TABLES, **present_analysis}.items():
             cursor = connection.execute(sql.SQL(
                 "SELECT {primary}::text, row_to_json(t)::text FROM public.{table} AS t "
                 "ORDER BY {primary}").format(primary=sql.Identifier(primary), table=sql.Identifier(table)))

@@ -58,7 +58,10 @@ def local_audio_checks(web):
     """Report local existence/headers without requesting remote audio content."""
     paths = ['assets/audio/bgm/titlemugic.mp3', 'assets/audio/sfx/bugijump.mp3',
              'assets/audio/sfx/bugijump-clean.wav', 'assets/audio/sfx/gameover.mp3',
-             'assets/audio/sfx/highscore.mp3', 'assets/audio/sfx/parry.wav']
+             'assets/audio/sfx/highscore.mp3', 'assets/audio/sfx/jumpbugi_parry_flight.mp3',
+             'assets/audio/sfx/jumpbugi_ice_slip.mp3',
+             *['assets/audio/ambience/jumpbugi_' + name + '.mp3'
+               for name in ('spring_rain', 'spring_cold', 'summer_rain', 'autumn_wind')]]
     checks = []
     for relative in paths:
         source = local_path(web, relative)

@@ -50,6 +50,8 @@ export class SeasonalEvents {
     this.direction = -1;
     this.night = false;
     this.objectId = 0;
+    // Presentation signal only; never controls ice speed or contact duration.
+    this.iceContactCount = 0;
     this.clearPhysics();
     if (window) this.synchronize(window);
   }
@@ -254,6 +256,7 @@ export class SeasonalEvents {
     const footRight = engine.playerX + engine.manifest.player.width * 0.72;
     for (const item of this.objects) {
       const touching = !engine.isJumping && footRight > item.x && footLeft < item.x + item.width;
+      if (touching && !item.touching && item.type === 'ice') this.iceContactCount++;
       item.touching = touching;
       if (touching && item.type === 'ice') onIce = true;
       if (touching && !item.triggered) {

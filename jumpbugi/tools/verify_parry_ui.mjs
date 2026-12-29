@@ -173,6 +173,7 @@ try {
   assert.equal(await evaluate('JSON.stringify(__JUMPBUGI__.engine.deflections)'),frozenEffects);
   await evaluate('__JUMPBUGI__.engine.setPaused(false)');
   await up();
+  await until('__JUMPBUGI__.engine.parry.clock >= __JUMPBUGI__.engine.parry.readyAt', 'cooldown completes before expired-parry failure');
   await down();
   await delay(300);
   await evaluate(`(() => {const e=__JUMPBUGI__.engine;e.spawnObstacle('sj.png');e.obstacle.x=e.playerX+35;})()`);

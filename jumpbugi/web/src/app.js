@@ -1,11 +1,11 @@
-import { GameEngine } from './engine.js?v=20261229-parry-refine-1';
-import { PlayerStore, GAME_VERSION } from './storage.js?v=20261229-parry-refine-1';
-import { serverConfiguration, BrowserServerSync } from './api.js?v=20261229-parry-refine-1';
-import { GameAudio } from './audio.js?v=20261229-parry-refine-1';
-import { SwipeInput } from './parry.js?v=20261229-parry-refine-1';
-import { PARRY_MANIFEST_PATH, parryImagePaths, drawShell, drawDeflections } from './parry-renderer.js?v=20261229-parry-refine-1';
-import { SEASONAL_EVENTS } from './seasonal-events.js?v=20261229-parry-refine-1';
-import { SeasonalVFX, SEASONAL_ASSETS } from './seasonal-vfx.js?v=20261229-parry-refine-1';
+import { GameEngine } from './engine.js?v=20261229-audio-intro-1';
+import { PlayerStore, GAME_VERSION } from './storage.js?v=20261229-audio-intro-1';
+import { serverConfiguration, BrowserServerSync } from './api.js?v=20261229-audio-intro-1';
+import { GameAudio } from './audio.js?v=20261229-audio-intro-1';
+import { SwipeInput } from './parry.js?v=20261229-audio-intro-1';
+import { PARRY_MANIFEST_PATH, parryImagePaths, drawShell, drawDeflections } from './parry-renderer.js?v=20261229-audio-intro-1';
+import { SEASONAL_EVENTS } from './seasonal-events.js?v=20261229-audio-intro-1';
+import { SeasonalVFX, SEASONAL_ASSETS } from './seasonal-vfx.js?v=20261229-audio-intro-1';
 
 const WIDTH = 640;
 const HEIGHT = 360;
@@ -258,6 +258,7 @@ function refreshUI(force = false) {
   $('elapsed').textContent = formatTime(elapsed);
   if (phase === 'loading') showOverlay('loading');
   else if (phase === 'ready') showOverlay('ready');
+  else if (phase === 'transition') showOverlay('ready');
   else if (phase === 'gameover') showOverlay('result');
   else if (paused) showOverlay('pause');
   else showOverlay(null);
@@ -396,13 +397,18 @@ function prepareIntroArtwork(image) {
 function draw() {
   context.fillStyle = '#fff';
   context.fillRect(0, 0, WIDTH, HEIGHT);
-  if (phase === 'splash' || phase === 'ready') {
+  if (phase === 'splash') {
     const image = introArtwork;
     // Show the entire original 4:3 introduction within the wider game field.
     const scale = Math.min(WIDTH / image.width, HEIGHT / image.height);
     const width = image.width * scale;
     const height = image.height * scale;
     context.drawImage(image, (WIDTH - width) / 2, (HEIGHT - height) / 2, width, height);
+    return;
+  }
+  if (phase === 'ready') {
+    const frame = Math.floor(introElapsed * 60 / 6) % manifest.player.frames.length;
+    drawFrame(manifest.player.frames[frame], engine.playerX, engine.playerY);
     return;
   }
   if (phase === 'transition') {
@@ -464,6 +470,7 @@ function frame(now) {
     engine.update(dt);
     if (engine.parryCount > observedParryCount) gameAudio.parry();
     observedParryCount = engine.parryCount;
+    gameAudio.updateEnvironment(engine.seasonal);
     seasonalVfx.update(Math.min(dt, 0.1), engine);
     gameAudio.observeScore(engine.score);
     if (engine.gameOver) finishRun();

@@ -270,14 +270,21 @@ test('ice accelerates over 0.4 seconds, restores smoothly in air and is nonletha
   events.objects = [{ id: 1, x: -100, width: 1000, type: 'ice', triggered: false }];
   events.update(0.2, value);
   near(events.speedFactor, 1.09);
+  assert.equal(events.iceContactCount, 1);
   events.update(0.2, value);
   near(events.speedFactor, 1.18);
+  assert.equal(events.iceContactCount, 1, 'Sustained contact has one sound edge');
   assert.equal(value.gameOver, false);
   value.isJumping = true;
   events.update(0.2, value);
   near(events.speedFactor, 1.09);
   events.update(0.2, value);
   near(events.speedFactor, 1);
+  value.isJumping = false;
+  events.update(0.2, value);
+  assert.equal(events.iceContactCount, 2, 'A new landing on the same ice can sound again');
+  value.reset();
+  assert.equal(events.iceContactCount, 0);
 });
 
 test('gust direction is stable and world/background movement shares its factor without a score multiplier', () => {

@@ -1,5 +1,7 @@
 # 웹 자산 구분
 
+2026-12-29 웹0.5.0은 `audio/ambience/jumpbugi_{spring_rain,spring_cold,summer_rain,autumn_wind}.mp3`와 `audio/sfx/jumpbugi_{parry_flight,ice_slip}.mp3`를 사용합니다. 제공 원본과 동일한 6 MP3 합계248,732 bytes이며 편집/공개 재배포 권한을 사용자에게 확인받았습니다. 기존 `audio/sfx/parry.wav`는 웹에 올리지 않도록 `tools/fixtures/audio/parry-legacy.wav`로 원본 bytes를 보존했습니다. 생성 모델 상태나 중복 WAV는 새로 포함하지 않았습니다. [매핑·루프/페이드·실제 검사](../../docs/AUDIO_INTRO_RELEASE_2026-12-29.md)를 따릅니다.
+
 실제 게임에서 쓰는 파일은 `manifest.json`, `parry/manifest.json`과 `src/app.js`·`seasonal-vfx.js`·`audio.js`의 경로를 기준으로 확인합니다. 이 폴더에 이미지가 있다는 이유만으로 게임에서 사용 중인 것은 아닙니다.
 
 | 경로 | 용도 |

@@ -40,6 +40,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--postgres-bin', type=Path, default=Path(os.environ.get('LOCALAPPDATA', ''))
                         / 'JumpBugi/postgresql-18.7-2/pgsql/bin')
+    parser.add_argument('--browser-cdp', help='Optional dedicated loopback browser for actual local server-mode UI/SQL checks')
     args = parser.parse_args()
     binary = args.postgres_bin.resolve()
     for name in ('initdb.exe', 'pg_ctl.exe', 'postgres.exe'):
@@ -54,10 +55,12 @@ def main():
     password_file.write_text(password, encoding='ascii')
     report = {'started_at': datetime.now(timezone.utc).isoformat(), 'passed': False,
               'new_disposable_cluster': True, 'existing_database_connections': 0,
-              'production_requests': 0, 'server_stopped': False, 'http_stopped': True}
+              'production_requests': 0, 'server_stopped': False, 'http_stopped': True,
+              'local_http_stopped': True}
     started = False
     api = None
     artifacts = None
+    local_api = None
     try:
         def command(arguments, **options):
             return subprocess.run([str(x) for x in arguments], cwd=ROOT, check=True,
@@ -141,6 +144,35 @@ def main():
         sync = command(['node', ROOT / 'tools/verify_parry_api_sync.mjs', api_url])
         report['javascript_http'] = json.loads(sync.stdout)
         assert report['javascript_http']['passed']
+        if args.browser_cdp:
+            local_port = available_port()
+            local_environment = {**environment, 'JUMPBUGI_PUBLIC': '0'}
+            local_api = subprocess.Popen([sys.executable, '-B', '-m', 'uvicorn', 'server.main:app',
+                                          '--host', '127.0.0.1', '--port', str(local_port), '--no-access-log'],
+                                         cwd=ROOT, env=local_environment, stdout=artifacts, stderr=artifacts,
+                                         creationflags=NO_WINDOW)
+            report['local_http_stopped'] = False
+            local_url = f'http://127.0.0.1:{local_port}'
+            for _ in range(100):
+                try:
+                    with urlopen(local_url + '/api/health', timeout=2) as response:
+                        if json.load(response).get('status') == 'ok':
+                            break
+                except OSError:
+                    time.sleep(.1)
+            else:
+                raise RuntimeError('Disposable local browser API did not start')
+            browser_folder = folder / 'browser'
+            browser = command(['node', ROOT / 'tools/verify_audio_server_ui.mjs', local_url,
+                               args.browser_cdp, browser_folder])
+            report['local_browser'] = json.loads(browser.stdout)
+            browser_evidence = json.loads((browser_folder / 'report.json').read_text(encoding='utf-8'))
+            with psycopg.connect(make_conninfo(connection_info, options=f'-c search_path={http_schema}')) as connection:
+                for run in browser_evidence['runs']:
+                    row = connection.execute('SELECT player_id::text,nickname,score,game_version,device_type '
+                                             'FROM runs WHERE run_id=%s', (run['run_id'],)).fetchone()
+                    assert row == tuple(run[key] for key in ('player_id','nickname','score','game_version','device_type'))
+            report['local_browser']['direct_sql_rows_matched'] = len(browser_evidence['runs'])
         with psycopg.connect(connection_info) as connection:
             remaining = connection.execute("SELECT count(*) FROM pg_namespace WHERE nspname LIKE 'jumpbugi%test_%'").fetchone()[0]
         report['remaining_schemas_after_sql_tests'] = remaining
@@ -153,6 +185,14 @@ def main():
         if isinstance(error, subprocess.CalledProcessError):
             (folder / 'failed-command.txt').write_text(error.stdout + error.stderr, encoding='utf-8')
     finally:
+        if local_api is not None:
+            local_api.terminate()
+            try:
+                local_api.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                local_api.kill()
+                local_api.wait(timeout=5)
+            report['local_http_stopped'] = True
         if api is not None:
             api.terminate()
             try:
@@ -169,7 +209,7 @@ def main():
             report['server_stopped'] = stopped.returncode == 0
         if password_file.exists():
             password_file.unlink()
-        report['passed'] = report['passed'] and report['server_stopped'] and report['http_stopped']
+        report['passed'] = report['passed'] and report['server_stopped'] and report['http_stopped'] and report['local_http_stopped']
         report['finished_at'] = datetime.now(timezone.utc).isoformat()
         (folder / 'report.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
         print(json.dumps({'passed': report['passed'], 'report': str(folder / 'report.json'),

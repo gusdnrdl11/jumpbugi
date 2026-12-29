@@ -1,7 +1,7 @@
 // Browser-only port of backend.py, obstacles.py, patterns.py, season.py and
 // difficulty.py. All coordinates below are logical pixels, independent of CSS.
-import { SeasonalEvents } from './seasonal-events.js?v=20261229-parry-refine-1';
-import { ShellParry, PARRYABLE } from './parry.js?v=20261229-parry-refine-1';
+import { SeasonalEvents } from './seasonal-events.js?v=20261229-audio-intro-1';
+import { ShellParry, PARRYABLE } from './parry.js?v=20261229-audio-intro-1';
 export const RULES = Object.freeze({
   width: 640, height: 360, playerX: 25, groundY: 242,
   physicsHz: 60, gravity: 0.68, jumpSpeed: -15,
